@@ -5,9 +5,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import kotlin.math.abs
 
-/** Local history of messages synced from the SIM host (kept in app-private storage, last 400 messages). */
+/**
+ * Local message history on a remote device: live messages from the SIM phone plus the synced history
+ * (latest 2000 kept in app-private storage). The same SMS can arrive live and again in a history sync,
+ * so entries with the same direction, contact and text within two minutes are treated as one.
+ */
 object MessageStore {
+    private const val CAP = 2000
     private lateinit var file: File
     val messages = MutableStateFlow<List<Msg>>(emptyList())
 
@@ -16,11 +22,30 @@ object MessageStore {
         messages.value = load()
     }
 
+    fun add(m: Msg) = addAll(listOf(m))
+
     @Synchronized
-    fun add(m: Msg) {
+    fun addAll(list: List<Msg>) {
+        if (list.isEmpty()) return
         val cur = messages.value
-        if (cur.any { it.id == m.id }) return
-        val next = (cur + m).sortedBy { it.ts }.takeLast(400)
+        val ids = HashSet<String>()
+        val seen = HashMap<String, MutableList<Long>>()
+        fun sig(m: Msg) = "${m.incoming}|${DataStore.key(m.address)}|${m.body.hashCode()}"
+        cur.forEach {
+            ids += it.id
+            seen.getOrPut(sig(it)) { mutableListOf() } += it.ts
+        }
+        val added = ArrayList<Msg>()
+        for (m in list) {
+            if (m.id in ids) continue
+            val times = seen.getOrPut(sig(m)) { mutableListOf() }
+            if (times.any { abs(it - m.ts) < 120_000 }) continue
+            times += m.ts
+            ids += m.id
+            added += m
+        }
+        if (added.isEmpty()) return
+        val next = (cur + added).sortedBy { it.ts }.takeLast(CAP)
         messages.value = next
         save(next)
     }

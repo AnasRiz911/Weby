@@ -85,6 +85,7 @@ fun DevicesScreen() {
                     LinkService.stop(ctx)
                     Prefs.clearPeers()
                     MessageStore.clear()
+                    dev.anasrizwan.weby.core.DataStore.clear()
                     Prefs.role = Role.NONE
                 }) { Text("Reset") }
             },
@@ -205,6 +206,7 @@ private fun RemoteDevices() {
         if (found.isEmpty()) {
             Text("Looking for SIM phones on this Wi-Fi…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        OutlinedButton(onClick = { Discovery.rescan(ctx) }) { Text("Search again") }
         found.values.forEach { h ->
             Row(
                 Modifier.fillMaxWidth().clickable { selectedId = h.id; manualIp = "" }.padding(vertical = 8.dp),

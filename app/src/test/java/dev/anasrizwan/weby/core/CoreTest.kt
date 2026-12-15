@@ -43,3 +43,13 @@ class VersionsTest {
         assertTrue(Versions.codeOf("v1.0.0")!! > Versions.codeOf("v0.99.99")!!)
     }
 }
+
+class DataKeyTest {
+    @Test fun differentFormatsShareKey() {
+        assertEquals(DataStore.key("+91 98765-43210"), DataStore.key("09876543210"))
+    }
+
+    @Test fun shortCodesKeepTheirName() {
+        assertEquals("hdfc-bk", DataStore.key("HDFC-BK"))
+    }
+}

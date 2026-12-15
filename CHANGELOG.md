@@ -4,6 +4,21 @@ All notable changes to Weby are documented here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-16
+### Added
+- Call history, contacts and message history from your SIM phone, shown on your other devices.
+- Search in recents, contacts and messages (by name, number or message text).
+- Conversations view with chat threads; start a message from a contact in one tap.
+- "Search again" button to rescan the network for your SIM phone.
+- Call history refreshes automatically after each call.
+
+### Changed
+- The SIM phone now asks for Contacts and SMS-read permission (needed to share history). Grant them from the Status screen.
+- Calls tab now has Keypad, Recents and Contacts.
+
+### Notes
+- Call audio still plays on the SIM phone: Android does not let apps capture or inject call audio.
+
 ## [0.1.0] - 2026-12-16
 First release.
 

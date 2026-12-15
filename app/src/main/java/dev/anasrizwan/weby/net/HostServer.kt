@@ -236,6 +236,13 @@ class HostServer(private val ctx: Context, private val scope: CoroutineScope) {
             "dial" -> ack(link, rid, calls.dial(m.optString("number"), if (m.has("sim")) m.getInt("sim") else null))
             "answer" -> ack(link, rid, calls.answer())
             "hangup" -> ack(link, rid, calls.hangup())
+            "list" -> {
+                val what = m.optString("what")
+                val offset = m.optInt("offset")
+                link.sendSecure(
+                    dev.anasrizwan.weby.phone.PhoneData.page(ctx, what, offset).put("t", "page").put("what", what).put("offset", offset)
+                )
+            }
             "sms_send" -> ack(link, rid, SmsSender.send(ctx, m.optString("to"), m.optString("body")))
         }
     }

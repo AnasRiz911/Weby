@@ -1,7 +1,7 @@
 # Privacy Policy
 
 **Weby** · Developer: Anas Rizwan · Contact: anasrizz@proton.me
-**Last updated:** 16 December 2026
+**Last updated:** 16 December 2026 (version 0.2.0)
 
 Weby is built so that your calls and messages never pass through anyone's servers. This policy explains exactly what the app does.
 
@@ -15,7 +15,8 @@ Weby is built so that your calls and messages never pass through anyone's server
 | Access | Used for | Where it applies |
 |---|---|---|
 | Phone (call, answer/end calls, phone state, call log) | Place, answer and end calls on the SIM phone when you ask from a paired device; show ringing and in-call status; show the caller's number | SIM phone |
-| SMS (receive, send) | Forward incoming texts and one-time codes to your paired devices; send a text when you ask from a paired device | SIM phone |
+| SMS (receive, read, send) | Forward incoming texts and one-time codes to your paired devices; copy your recent message history (up to 1,000 messages) to them; send a text when you ask from a paired device | SIM phone |
+| Contacts (read) | Copy contact names and numbers to your paired devices so they can be searched and shown instead of bare numbers | SIM phone |
 | Local network and Wi-Fi state | Find and talk to your own devices (mDNS discovery plus an encrypted TCP connection) | All devices |
 | Notifications | Show incoming calls, messages, codes and update notices | All devices |
 | Foreground service, boot completed | Keep the link running in the background | All devices |
@@ -25,7 +26,7 @@ Weby asks for each permission only on the role that needs it.
 
 ## What is stored, and where
 - **On the SIM phone:** a random device ID, a device name you choose, and one secret key for each device you paired. The keys are encrypted with a hardware-backed Android Keystore key.
-- **On other devices:** the same, plus a local copy of the messages received from the SIM phone (the latest 400), kept in the app's private storage.
+- **On other devices:** the same, plus a local copy of data shared by the SIM phone, kept in the app's private storage: contacts, the latest 300 call-log entries and the latest 2,000 messages. Choosing *Reset* deletes it.
 - Nothing is uploaded. Backups and device-to-device transfer of this data are disabled.
 - Choosing *Reset* in the app, or uninstalling it, deletes this data from that device.
 

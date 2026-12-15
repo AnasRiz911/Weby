@@ -19,6 +19,7 @@ Make calls, read texts and receive OTPs on any of your Android devices, using th
 ## What it does
 - **Calls** – dial, answer and hang up from any paired device. The SIM phone places the call.
 - **Messages and OTPs** – every SMS the SIM phone receives appears on your other devices, with a one-tap *Copy code* for one-time codes. Send texts from any device.
+- **History and contacts** – browse the SIM phone's call history, contacts and message threads on your other devices, with search.
 - **Seamless link** – devices find each other automatically on the same network and reconnect on their own.
 - **Private by design** – no servers, no accounts, no analytics. Traffic goes device to device, encrypted (AES-256-GCM).
 - **Self-updating** – Weby tells you when a new release is out and installs it after you approve.

@@ -33,6 +33,22 @@ object Discovery {
     fun start(ctx: Context) {
         refs++
         if (listener != null) return
+        begin(ctx)
+    }
+
+    /** Forget what was found and search the network again. */
+    @Synchronized
+    fun rescan(ctx: Context) {
+        try { listener?.let { manager?.stopServiceDiscovery(it) } } catch (_: Exception) {}
+        listener = null
+        worker?.cancel()
+        worker = null
+        LinkState.discovered.value = emptyMap()
+        retried.clear()
+        begin(ctx)
+    }
+
+    private fun begin(ctx: Context) {
         val m = ctx.applicationContext.getSystemService(Context.NSD_SERVICE) as NsdManager
         manager = m
         val l = object : NsdManager.DiscoveryListener {

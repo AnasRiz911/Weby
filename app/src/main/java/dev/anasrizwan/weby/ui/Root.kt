@@ -80,6 +80,8 @@ fun hostPermissions(): List<String> = buildList {
     add(Manifest.permission.READ_PHONE_STATE)
     add(Manifest.permission.READ_CALL_LOG)
     add(Manifest.permission.RECEIVE_SMS)
+    add(Manifest.permission.READ_SMS)
+    add(Manifest.permission.READ_CONTACTS)
     add(Manifest.permission.SEND_SMS)
     if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
 }
@@ -206,6 +208,14 @@ private fun MainScaffold(snackbar: SnackbarHostState) {
     else listOf(Tab.Calls, Tab.Messages, Tab.Devices, Tab.About)
     var selected by rememberSaveable { mutableIntStateOf(0) }
     val index = selected.coerceIn(0, tabs.lastIndex)
+    LaunchedEffect(tabs) {
+        UiNav.openThread.collect {
+            if (it != null) {
+                val i = tabs.indexOf(Tab.Messages)
+                if (i >= 0) selected = i
+            }
+        }
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
@@ -237,7 +247,7 @@ private fun MainScaffold(snackbar: SnackbarHostState) {
         ) { tab ->
             when (tab) {
                 Tab.Status -> HostStatusScreen()
-                Tab.Calls -> DialerScreen()
+                Tab.Calls -> CallsHub()
                 Tab.Messages -> MessagesScreen()
                 Tab.Devices -> DevicesScreen()
                 Tab.About -> AboutScreen()

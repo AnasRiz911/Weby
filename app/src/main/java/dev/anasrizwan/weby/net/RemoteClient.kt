@@ -1,7 +1,10 @@
 package dev.anasrizwan.weby.net
 
 import android.content.Context
+import dev.anasrizwan.weby.core.CallEntry
 import dev.anasrizwan.weby.core.CallInfo
+import dev.anasrizwan.weby.core.Contact
+import dev.anasrizwan.weby.core.DataStore
 import dev.anasrizwan.weby.core.Crypto
 import dev.anasrizwan.weby.core.LinkState
 import dev.anasrizwan.weby.core.Msg
@@ -20,6 +23,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.net.InetSocketAddress
@@ -106,6 +110,18 @@ class RemoteClient(private val ctx: Context, private val scope: CoroutineScope) 
         Notifs.cancelCall(ctx)
     }
 
+    @Volatile private var warned = mutableSetOf<String>()
+
+    fun requestPage(what: String, offset: Int = 0) {
+        send(JSONObject().put("t", "list").put("what", what).put("offset", offset))
+    }
+
+    fun requestSync() {
+        requestPage("contacts")
+        requestPage("calls")
+        requestPage("sms")
+    }
+
     /** Blocking network write: never call from the main thread (use [RemoteApi]). */
     fun send(o: JSONObject): Boolean {
         val l = link ?: return false
@@ -189,6 +205,8 @@ class RemoteClient(private val ctx: Context, private val scope: CoroutineScope) 
                 }
             }
             send(JSONObject().put("t", "sync"))
+            warned = mutableSetOf()
+            requestSync()
             while (true) handleEvent(l.receiveSecure())
         } finally {
             l.close()
@@ -200,7 +218,14 @@ class RemoteClient(private val ctx: Context, private val scope: CoroutineScope) 
             "call_state" -> {
                 val state = o.optString("state", "idle")
                 val number = if (o.isNull("number")) null else o.optString("number")
+                val was = LinkState.call.value.state
                 LinkState.call.value = CallInfo(state, number)
+                if (state == "idle" && was != "idle") {
+                    scope.launch(Dispatchers.IO) {
+                        delay(1500)
+                        requestPage("calls")
+                    }
+                }
                 if (state == "ringing") Notifs.incomingCall(ctx, number, LinkState.hostName.value) else Notifs.cancelCall(ctx)
             }
             "sms_in" -> {
@@ -215,6 +240,38 @@ class RemoteClient(private val ctx: Context, private val scope: CoroutineScope) 
                 MessageStore.add(m)
                 if (!LinkState.appVisible) Notifs.incomingSms(ctx, m)
             }
+            "page" -> {
+                val what = o.optString("what")
+                val off = o.optInt("offset")
+                val err = o.optString("err")
+                if (err.isNotEmpty()) {
+                    if (err.startsWith("permission_") && warned.add(what)) {
+                        LinkState.toast("Allow the ${if (what == "calls") "call log" else what} permission on the SIM phone to sync it here.")
+                    }
+                    return
+                }
+                val arr = o.optJSONArray("items") ?: JSONArray()
+                val more = o.optBoolean("more")
+                when (what) {
+                    "contacts" -> DataStore.contactsPage(off, (0 until arr.length()).map {
+                        arr.getJSONObject(it).let { c -> Contact(c.optString("n"), c.optString("p")) }
+                    }, more)
+                    "calls" -> DataStore.callsPage(off, (0 until arr.length()).map {
+                        arr.getJSONObject(it).let { c ->
+                            CallEntry(
+                                c.getString("id"), c.optString("p"), c.optString("n").takeIf { s -> s.isNotEmpty() },
+                                c.optInt("ty"), c.optLong("ts"), c.optLong("d"),
+                            )
+                        }
+                    }, more)
+                    "sms" -> MessageStore.addAll((0 until arr.length()).map {
+                        arr.getJSONObject(it).let { m ->
+                            Msg(m.getString("id"), m.optString("a"), m.optString("b"), m.optLong("ts"), m.optBoolean("in"))
+                        }
+                    })
+                }
+                if (more) requestPage(what, o.optInt("next", off + arr.length()))
+            }
             "ack" -> {
                 val sent = pending.remove(o.optString("rid"))
                 if (o.optBoolean("ok")) sent?.let { MessageStore.add(it) }
@@ -227,6 +284,10 @@ class RemoteClient(private val ctx: Context, private val scope: CoroutineScope) 
 /** Main-thread-safe wrappers for UI code. Each returns false if the host isn't connected. */
 object RemoteApi {
     private fun client() = RemoteClient.current
+
+    suspend fun refresh(): Boolean = withContext(Dispatchers.IO) {
+        client()?.let { it.requestSync(); true } ?: false
+    }
 
     suspend fun dial(number: String, sim: Int?): Boolean = withContext(Dispatchers.IO) {
         client()?.send(JSONObject().put("t", "dial").put("rid", Prefs.newId()).put("number", number).apply {
