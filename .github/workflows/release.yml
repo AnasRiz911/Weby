@@ -1,0 +1,115 @@
+name: Release
+
+# Publishing a new version = change VERSION_NAME in version.properties and push to main.
+# This workflow builds, signs and publishes the APK as a GitHub Release.
+# Every installed Weby then finds it through the in-app update check and prompts its user.
+on:
+  push:
+    branches: [main]
+    paths: [version.properties]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version
+        id: v
+        run: |
+          VERSION=$(grep -E '^VERSION_NAME=' version.properties | cut -d= -f2 | tr -d '[:space:]')
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::VERSION_NAME must look like 1.2.3 (got '$VERSION')"; exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Skip if this version is already released
+        id: exists
+        run: |
+          if gh release view "${{ steps.v.outputs.tag }}" >/dev/null 2>&1; then
+            echo "Release ${{ steps.v.outputs.tag }} already exists. Bump VERSION_NAME to publish a new one."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check signing secrets
+        if: steps.exists.outputs.skip == 'false'
+        env:
+          KS: ${{ secrets.WEBY_KEYSTORE_BASE64 }}
+          KSP: ${{ secrets.WEBY_KEYSTORE_PASSWORD }}
+          KA: ${{ secrets.WEBY_KEY_ALIAS }}
+          KP: ${{ secrets.WEBY_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KS" ] || [ -z "$KSP" ] || [ -z "$KA" ] || [ -z "$KP" ]; then
+            echo "::error::Signing secrets are missing. Add WEBY_KEYSTORE_BASE64, WEBY_KEYSTORE_PASSWORD, WEBY_KEY_ALIAS and WEBY_KEY_PASSWORD (see docs/signing.md). Releases must use one stable key, otherwise installed apps cannot update."
+            exit 1
+          fi
+
+      - uses: actions/setup-java@v4
+        if: steps.exists.outputs.skip == 'false'
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.exists.outputs.skip == 'false'
+
+      - name: Decode keystore
+        if: steps.exists.outputs.skip == 'false'
+        run: |
+          echo "${{ secrets.WEBY_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/weby-release.jks"
+          echo "WEBY_KEYSTORE_PATH=$RUNNER_TEMP/weby-release.jks" >> "$GITHUB_ENV"
+
+      - name: Test and build release APK
+        if: steps.exists.outputs.skip == 'false'
+        env:
+          WEBY_KEYSTORE_PASSWORD: ${{ secrets.WEBY_KEYSTORE_PASSWORD }}
+          WEBY_KEY_ALIAS: ${{ secrets.WEBY_KEY_ALIAS }}
+          WEBY_KEY_PASSWORD: ${{ secrets.WEBY_KEY_PASSWORD }}
+        run: ./gradlew testDebugUnitTest assembleRelease --stacktrace
+
+      - name: Prepare release files
+        if: steps.exists.outputs.skip == 'false'
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/Weby-${{ steps.v.outputs.tag }}.apk"
+          (cd dist && sha256sum "Weby-${{ steps.v.outputs.tag }}.apk" > SHA256SUMS.txt)
+          # Release notes = this version's section of CHANGELOG.md
+          awk -v v="${{ steps.v.outputs.version }}" '
+            $0 ~ "^## \\[" v "\\]" {on=1; next}
+            on && /^## \[/ {exit}
+            on {print}
+          ' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then echo "Weby ${{ steps.v.outputs.version }}" > notes.md; fi
+          {
+            echo
+            echo "---"
+            echo "**Install:** download \`Weby-${{ steps.v.outputs.tag }}.apk\` on your Android device (Android 10 or newer) and open it. See the [install guide](https://anasriz911.github.io/Weby/install)."
+            echo "**Update:** installed copies of Weby will offer this update automatically."
+          } >> notes.md
+
+      - name: Publish GitHub Release
+        if: steps.exists.outputs.skip == 'false'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.v.outputs.tag }}
+          name: Weby ${{ steps.v.outputs.version }}
+          body_path: notes.md
+          target_commitish: ${{ github.sha }}
+          files: |
+            dist/Weby-${{ steps.v.outputs.tag }}.apk
+            dist/SHA256SUMS.txt
+          fail_on_unmatched_files: true

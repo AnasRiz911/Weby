@@ -1,0 +1,77 @@
+package dev.anasrizwan.weby.core
+
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.json.JSONObject
+
+/** Observable app state shared between the background service and the UI. */
+object LinkState {
+    val role = MutableStateFlow(Role.NONE)
+    val deviceName = MutableStateFlow("")
+    val peers = MutableStateFlow<List<Peer>>(emptyList())
+
+    // Host
+    val hostRunning = MutableStateFlow(false)
+    val connectedRemotes = MutableStateFlow<List<String>>(emptyList())
+    val pairing = MutableStateFlow<PairingInfo?>(null)
+
+    // Remote
+    val remoteStatus = MutableStateFlow(RemoteStatus.OFF)
+    val hostName = MutableStateFlow<String?>(null)
+    val sims = MutableStateFlow<List<SimInfo>>(emptyList())
+    val call = MutableStateFlow(CallInfo())
+    val discovered = MutableStateFlow<Map<String, DiscoveredHost>>(emptyMap())
+
+    /** One-shot messages for the UI snackbar. */
+    val toasts = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    fun toast(text: String) { toasts.tryEmit(text) }
+
+    @Volatile var appVisible: Boolean = false
+}
+
+/** In-process event bus: broadcast receivers push phone events here, the host server forwards them to remotes. */
+object LinkBus {
+    val events = MutableSharedFlow<JSONObject>(extraBufferCapacity = 64)
+
+    @Volatile var callState: String = "idle"
+        private set
+    @Volatile var callNumber: String? = null
+        private set
+    @Volatile private var pendingOutgoing: String? = null
+    @Volatile private var lastIncoming: String? = null
+
+    fun beginOutgoing(number: String) {
+        pendingOutgoing = number
+        publishCall("dialing", number)
+    }
+
+    /** Translate Android's PHONE_STATE broadcast into Weby's call states. */
+    fun onPhoneState(state: String, number: String?) {
+        val s = when (state) {
+            "RINGING" -> "ringing"
+            "OFFHOOK" -> "active"
+            else -> "idle"
+        }
+        if (s == "ringing" && number != null) lastIncoming = number
+        val n = when (s) {
+            "ringing" -> number ?: lastIncoming
+            "active" -> pendingOutgoing ?: lastIncoming
+            else -> null
+        }
+        if (s == "idle") {
+            pendingOutgoing = null
+            lastIncoming = null
+        }
+        publishCall(s, n)
+    }
+
+    private fun publishCall(state: String, number: String?) {
+        if (state == callState && number == callNumber) return
+        callState = state
+        callNumber = number
+        events.tryEmit(callEvent())
+    }
+
+    fun callEvent(): JSONObject =
+        JSONObject().put("t", "call_state").put("state", callState).put("number", callNumber ?: JSONObject.NULL)
+}

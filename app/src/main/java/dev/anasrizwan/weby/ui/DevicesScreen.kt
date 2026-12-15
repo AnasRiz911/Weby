@@ -1,0 +1,250 @@
+package dev.anasrizwan.weby.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.anasrizwan.weby.core.LinkState
+import dev.anasrizwan.weby.core.MessageStore
+import dev.anasrizwan.weby.core.Prefs
+import dev.anasrizwan.weby.core.Role
+import dev.anasrizwan.weby.core.localIpv4
+import dev.anasrizwan.weby.net.Discovery
+import dev.anasrizwan.weby.net.HostServer
+import dev.anasrizwan.weby.net.Pairing
+import dev.anasrizwan.weby.net.RemoteClient
+import dev.anasrizwan.weby.service.LinkService
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+@Composable
+fun DevicesScreen() {
+    val role by LinkState.role.collectAsStateWithLifecycle()
+    var confirmReset by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        NameCard()
+        if (role == Role.HOST) HostDevices() else RemoteDevices()
+
+        SectionCard("This device's role", Icons.Rounded.Settings) {
+            Text(
+                if (role == Role.HOST) "This phone shares its SIM." else "This device uses another phone's SIM.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            OutlinedButton(onClick = { confirmReset = true }) { Text("Change role / reset") }
+        }
+    }
+
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text("Reset this device?") },
+            text = { Text("This removes all pairings and synced messages from this device and returns to the welcome screen.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmReset = false
+                    LinkService.stop(ctx)
+                    Prefs.clearPeers()
+                    MessageStore.clear()
+                    Prefs.role = Role.NONE
+                }) { Text("Reset") }
+            },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun NameCard() {
+    val name by LinkState.deviceName.collectAsStateWithLifecycle()
+    var text by remember(name) { mutableStateOf(name) }
+    SectionCard("Device name", Icons.Rounded.Devices) {
+        OutlinedTextField(
+            value = text, onValueChange = { text = it.take(40) }, singleLine = true,
+            modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+            supportingText = { Text("Shown to your other devices. Applies the next time you connect.") },
+        )
+        if (text.isNotBlank() && text != name) Button(onClick = { Prefs.deviceName = text }) { Text("Save name") }
+    }
+}
+
+// ---- SIM phone ----------------------------------------------------------------------------------
+@Composable
+private fun HostDevices() {
+    val peers by LinkState.peers.collectAsStateWithLifecycle()
+    val connected by LinkState.connectedRemotes.collectAsStateWithLifecycle()
+    val pairing by LinkState.pairing.collectAsStateWithLifecycle()
+
+    SectionCard("Paired devices", Icons.Rounded.Link) {
+        if (peers.isEmpty()) {
+            Text("No devices yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        peers.forEach { p ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(p.name, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        if (connected.contains(p.name)) "Connected" else "Offline",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = { Prefs.removePeer(p.id) }) { Icon(Icons.Rounded.Delete, "Remove ${p.name}") }
+            }
+        }
+    }
+
+    SectionCard("Pair a new device", Icons.Rounded.Link) {
+        val p = pairing
+        if (p == null) {
+            Text(
+                "On the other device, choose \"I'll use another phone's SIM\", then enter the code shown here. The code works once and expires after 2 minutes.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Button(onClick = { Pairing.begin() }) { Text("Show pairing code") }
+        } else {
+            var left by remember(p) { mutableLongStateOf(((p.expiresAt - System.currentTimeMillis()) / 1000).coerceAtLeast(0)) }
+            LaunchedEffect(p) {
+                while (left > 0) {
+                    delay(1000)
+                    left = ((p.expiresAt - System.currentTimeMillis()) / 1000).coerceAtLeast(0)
+                }
+            }
+            Text(
+                p.code.chunked(4).joinToString(" "),
+                style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary,
+            )
+            Text("Expires in ${left}s", style = MaterialTheme.typography.bodyMedium)
+            val ips = localIpv4()
+            if (ips.isNotEmpty()) {
+                Text(
+                    "If the other device can't find this phone automatically, enter this address there: ${ips.first()}",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = { Pairing.cancel() }) { Text("Cancel") }
+        }
+    }
+}
+
+// ---- Remote ---------------------------------------------------------------------------------------
+@Composable
+private fun RemoteDevices() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val peers by LinkState.peers.collectAsStateWithLifecycle()
+    val found by LinkState.discovered.collectAsStateWithLifecycle()
+    val hostName by LinkState.hostName.collectAsStateWithLifecycle()
+    var code by remember { mutableStateOf("") }
+    var manualIp by remember { mutableStateOf("") }
+    var selectedId by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(Unit) {
+        Discovery.start(ctx)
+        onDispose { Discovery.stop() }
+    }
+
+    val paired = peers.firstOrNull()
+    if (paired != null) {
+        SectionCard("Your SIM phone", Icons.Rounded.Link) {
+            Text(hostName ?: paired.name, style = MaterialTheme.typography.titleLarge)
+            Text(
+                "Paired. Weby reconnects automatically whenever both devices are on the same network.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(onClick = { Prefs.removePeer(paired.id) }) { Text("Unpair") }
+        }
+        return
+    }
+
+    SectionCard("Pair with your SIM phone", Icons.Rounded.Link) {
+        Text(
+            "On the SIM phone open Weby → Devices → \"Show pairing code\", then enter it below.",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        if (found.isEmpty()) {
+            Text("Looking for SIM phones on this Wi-Fi…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        found.values.forEach { h ->
+            Row(
+                Modifier.fillMaxWidth().clickable { selectedId = h.id; manualIp = "" }.padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                androidx.compose.material3.RadioButton(selected = selectedId == h.id, onClick = { selectedId = h.id; manualIp = "" })
+                Column {
+                    Text(h.name, style = MaterialTheme.typography.bodyLarge)
+                    Text(h.ip, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        OutlinedTextField(
+            value = manualIp, onValueChange = { manualIp = it.trim(); if (it.isNotBlank()) selectedId = null },
+            label = { Text("Or enter the SIM phone's address") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+        )
+        OutlinedTextField(
+            value = code, onValueChange = { code = it.filter(Char::isDigit).take(8) },
+            label = { Text("8-digit pairing code") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+        )
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+        Button(
+            enabled = !busy && code.length == 8 && (selectedId != null || manualIp.isNotBlank()),
+            onClick = {
+                busy = true
+                error = null
+                val host = found[selectedId]
+                val ip = host?.ip ?: manualIp
+                val port = host?.port ?: HostServer.PORT
+                scope.launch {
+                    RemoteClient.pairWith(ip, port, code)
+                        .onSuccess { LinkState.toast("Paired with ${it.name}"); code = "" }
+                        .onFailure { error = it.message }
+                    busy = false
+                }
+            },
+        ) { Text(if (busy) "Pairing…" else "Pair") }
+    }
+}

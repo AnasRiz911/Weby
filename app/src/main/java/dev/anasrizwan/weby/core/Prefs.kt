@@ -1,0 +1,92 @@
+package dev.anasrizwan.weby.core
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.os.Build
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+/** App settings and paired devices. Pairing keys are sealed with the Android Keystore before being written. */
+object Prefs {
+    private lateinit var sp: SharedPreferences
+
+    fun init(ctx: Context) {
+        if (::sp.isInitialized) return
+        sp = ctx.applicationContext.getSharedPreferences("weby", Context.MODE_PRIVATE)
+        LinkState.role.value = role
+        LinkState.deviceName.value = deviceName
+        LinkState.peers.value = readPeers()
+    }
+
+    val deviceId: String
+        get() = synchronized(this) {
+            sp.getString("device_id", null) ?: UUID.randomUUID().toString().also {
+                sp.edit().putString("device_id", it).apply()
+            }
+        }
+
+    var deviceName: String
+        get() = sp.getString("device_name", null)?.takeIf { it.isNotBlank() } ?: (Build.MODEL ?: "Android")
+        set(v) {
+            sp.edit().putString("device_name", v.trim().take(40)).apply()
+            LinkState.deviceName.value = deviceName
+        }
+
+    var role: Role
+        get() = runCatching { Role.valueOf(sp.getString("role", Role.NONE.name) ?: "NONE") }.getOrDefault(Role.NONE)
+        set(v) {
+            sp.edit().putString("role", v.name).apply()
+            LinkState.role.value = v
+        }
+
+    /** Host only: lets the user pause sharing without uninstalling. */
+    var sharingEnabled: Boolean
+        get() = sp.getBoolean("sharing", true)
+        set(v) = sp.edit().putBoolean("sharing", v).apply()
+
+    var lastNotifiedUpdate: Int
+        get() = sp.getInt("last_notified_update", 0)
+        set(v) = sp.edit().putInt("last_notified_update", v).apply()
+
+    // ---- peers ---------------------------------------------------------------------------------
+    private fun readPeers(): List<Peer> {
+        val arr = JSONArray(sp.getString("peers", "[]") ?: "[]")
+        val out = mutableListOf<Peer>()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            try {
+                out += Peer(
+                    id = o.getString("id"),
+                    name = o.getString("name"),
+                    key = KeystoreBox.open(o.getString("key")),
+                    ip = o.optString("ip").takeIf { it.isNotEmpty() },
+                )
+            } catch (_: Exception) {
+                // Unreadable entry (e.g. keystore reset): skip it, the user can simply pair again.
+            }
+        }
+        return out
+    }
+
+    private fun writePeers(list: List<Peer>) {
+        val arr = JSONArray()
+        list.forEach {
+            arr.put(
+                JSONObject().put("id", it.id).put("name", it.name)
+                    .put("key", KeystoreBox.seal(it.key)).put("ip", it.ip ?: "")
+            )
+        }
+        sp.edit().putString("peers", arr.toString()).apply()
+        LinkState.peers.value = list
+    }
+
+    @Synchronized fun peers(): List<Peer> = readPeers()
+    @Synchronized fun savePeer(p: Peer) = writePeers(readPeers().filter { it.id != p.id } + p)
+    @Synchronized fun removePeer(id: String) = writePeers(readPeers().filter { it.id != id })
+    @Synchronized fun clearPeers() = writePeers(emptyList())
+    @Synchronized fun updatePeerIp(id: String, ip: String) =
+        writePeers(readPeers().map { if (it.id == id) Peer(it.id, it.name, it.key, ip) else it })
+
+    fun newId(): String = UUID.randomUUID().toString()
+}

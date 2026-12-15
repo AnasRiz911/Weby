@@ -1,0 +1,52 @@
+---
+title: Privacy Policy
+permalink: /privacy/
+---
+
+
+**Weby** · Developer: Anas Rizwan · Contact: anasrizz@proton.me
+**Last updated:** 16 December 2026
+
+Weby is built so that your calls and messages never pass through anyone's servers. This policy explains exactly what the app does.
+
+## The short version
+- Weby has **no servers, no accounts, no ads and no analytics**.
+- Your calls, texts and one-time codes travel **only between your own devices**, directly over your local network, encrypted.
+- The only internet request Weby makes is to **GitHub**, to check whether a new version exists and to download it when you choose to.
+- The developer cannot see your data, because it never reaches the developer.
+
+## What Weby accesses, and why
+| Access | Used for | Where it applies |
+|---|---|---|
+| Phone (call, answer/end calls, phone state, call log) | Place, answer and end calls on the SIM phone when you ask from a paired device; show ringing and in-call status; show the caller's number | SIM phone |
+| SMS (receive, send) | Forward incoming texts and one-time codes to your paired devices; send a text when you ask from a paired device | SIM phone |
+| Local network and Wi-Fi state | Find and talk to your own devices (mDNS discovery plus an encrypted TCP connection) | All devices |
+| Notifications | Show incoming calls, messages, codes and update notices | All devices |
+| Foreground service, boot completed | Keep the link running in the background | All devices |
+| Install packages | Install an update you approved | All devices |
+
+Weby asks for each permission only on the role that needs it.
+
+## What is stored, and where
+- **On the SIM phone:** a random device ID, a device name you choose, and one secret key for each device you paired. The keys are encrypted with a hardware-backed Android Keystore key.
+- **On other devices:** the same, plus a local copy of the messages received from the SIM phone (the latest 400), kept in the app's private storage.
+- Nothing is uploaded. Backups and device-to-device transfer of this data are disabled.
+- Choosing *Reset* in the app, or uninstalling it, deletes this data from that device.
+
+## How data travels
+Devices pair using a one-time 8-digit code that is shown on the SIM phone and expires after two minutes. After pairing, every message between devices is encrypted with AES-256-GCM using a key only your devices hold. Weby does not send call audio: calls stay on the SIM phone.
+
+## Internet requests
+When you open Weby, and about every 6 hours in the background, Weby asks `api.github.com` for the latest release of this project. GitHub receives your IP address and the app's user agent (`Weby/<version>`), as with any web request, and handles it under [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement). Update files are downloaded from GitHub only after you tap *Update*.
+
+## Sharing
+The developer does not sell, share or receive your data. There are no third-party SDKs in the app.
+
+## Children
+Weby is not directed at children under 13 and does not knowingly collect information from anyone.
+
+## Your choices and rights
+Because the developer holds none of your data, there is nothing to request or delete on a server. You control everything on your devices: unpair devices, pause sharing, reset the app, revoke permissions in Android settings, or uninstall. If you have questions or a privacy request, email **anasrizz@proton.me**.
+
+## Changes
+Changes to this policy are published here with a new date, and noted in the [changelog](https://github.com/AnasRiz911/Weby/blob/main/CHANGELOG.md).

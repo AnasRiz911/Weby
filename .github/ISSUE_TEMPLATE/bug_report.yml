@@ -1,0 +1,41 @@
+name: Bug report
+description: Something in Weby isn't working
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Weby version
+      description: Shown in the app under About.
+      placeholder: "0.1.0 (build 100)"
+    validations:
+      required: true
+  - type: input
+    id: android
+    attributes:
+      label: Android version and device models
+      description: For both the SIM phone and the other device.
+      placeholder: "SIM phone: Pixel 8, Android 16. Other: Galaxy Tab, Android 14"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [Pairing, Calls, Messages / OTP, Background connection, Updates, Design, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+  - type: markdown
+    attributes:
+      value: "Please do not post phone numbers, message contents or one-time codes. Security problems: see SECURITY.md instead."

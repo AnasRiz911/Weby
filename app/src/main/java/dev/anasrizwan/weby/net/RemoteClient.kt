@@ -1,0 +1,251 @@
+package dev.anasrizwan.weby.net
+
+import android.content.Context
+import dev.anasrizwan.weby.core.CallInfo
+import dev.anasrizwan.weby.core.Crypto
+import dev.anasrizwan.weby.core.LinkState
+import dev.anasrizwan.weby.core.Msg
+import dev.anasrizwan.weby.core.MessageStore
+import dev.anasrizwan.weby.core.Peer
+import dev.anasrizwan.weby.core.Prefs
+import dev.anasrizwan.weby.core.RemoteStatus
+import dev.anasrizwan.weby.core.SimInfo
+import dev.anasrizwan.weby.service.Notifs
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.util.concurrent.ConcurrentHashMap
+
+class PairingException(message: String) : IOException(message)
+
+/**
+ * Runs on every device that borrows a SIM. Keeps one encrypted connection to the paired host
+ * (reconnecting with back-off), shows incoming calls/SMS/OTPs and sends commands back.
+ */
+class RemoteClient(private val ctx: Context, private val scope: CoroutineScope) {
+    companion object {
+        @Volatile var current: RemoteClient? = null
+
+        /** First-time pairing with a host using the 8-digit code shown on the host. */
+        suspend fun pairWith(ip: String, port: Int, code: String): Result<Peer> = withContext(Dispatchers.IO) {
+            val socket = Socket()
+            try {
+                socket.connect(InetSocketAddress(ip.trim(), port), 4000)
+                socket.soTimeout = 15_000
+                SecureLink(socket).use { link ->
+                    link.sendJson(JSONObject().put("mode", "pair").put("id", Prefs.deviceId).put("name", Prefs.deviceName))
+                    val challenge = link.receiveJson()
+                    if (challenge.optString("t") == "error") {
+                        return@withContext Result.failure(PairingException(friendly(challenge.optString("m"))))
+                    }
+                    val salt = Crypto.unb64(challenge.getString("salt"))
+                    val pk = Crypto.deriveKey(code.filter { it.isDigit() }, salt)
+                    link.sendSealed(pk, JSONObject().put("t", "pair_req").put("id", Prefs.deviceId).put("name", Prefs.deviceName))
+                    val raw = link.receiveRaw()
+                    // A wrong code makes the host answer with a plain JSON error instead of a sealed frame.
+                    val plain = runCatching { JSONObject(String(raw, Charsets.UTF_8)) }.getOrNull()
+                    if (plain != null && plain.optString("t") == "error") {
+                        return@withContext Result.failure(PairingException(friendly(plain.optString("m"))))
+                    }
+                    val ok = JSONObject(String(Crypto.open(pk, raw), Charsets.UTF_8))
+                    val peer = Peer(
+                        ok.getString("hostId"),
+                        ok.optString("hostName", "Host"),
+                        Crypto.unb64(ok.getString("key")),
+                        ip.trim(),
+                    )
+                    Prefs.savePeer(peer)
+                    Result.success(peer)
+                }
+            } catch (e: PairingException) {
+                Result.failure(e)
+            } catch (_: Exception) {
+                Result.failure(
+                    PairingException("Couldn't reach the SIM phone. Check that both devices are on the same Wi-Fi and the code is current.")
+                )
+            } finally {
+                try { socket.close() } catch (_: Exception) {}
+            }
+        }
+
+        private fun friendly(code: String) = when (code) {
+            "bad_code" -> "That code isn't right. Check the code on the SIM phone."
+            "pairing_closed" -> "Pairing isn't open on the SIM phone. Tap \"Pair a new device\" there first."
+            else -> "Pairing failed."
+        }
+    }
+
+    val pending = ConcurrentHashMap<String, Msg>()
+    private var job: Job? = null
+    private var pingJob: Job? = null
+    @Volatile private var link: SecureLink? = null
+    @Volatile private var connectedOnce = false
+
+    fun start() {
+        current = this
+        job = scope.launch(Dispatchers.IO) { loop() }
+    }
+
+    fun stop() {
+        job?.cancel()
+        pingJob?.cancel()
+        link?.close()
+        if (current === this) current = null
+        LinkState.remoteStatus.value = RemoteStatus.OFF
+        LinkState.call.value = CallInfo()
+        Notifs.cancelCall(ctx)
+    }
+
+    /** Blocking network write: never call from the main thread (use [RemoteApi]). */
+    fun send(o: JSONObject): Boolean {
+        val l = link ?: return false
+        return try {
+            l.sendSecure(o)
+            true
+        } catch (_: Exception) {
+            l.close()
+            false
+        }
+    }
+
+    private suspend fun loop() {
+        var backoff = 1000L
+        while (currentCoroutineContext().isActive) {
+            val peer = Prefs.peers().firstOrNull()
+            if (peer == null) {
+                LinkState.remoteStatus.value = RemoteStatus.UNPAIRED
+                delay(1500)
+                continue
+            }
+            connectedOnce = false
+            LinkState.remoteStatus.value = RemoteStatus.SEARCHING
+            try {
+                session(peer)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+            link = null
+            pingJob?.cancel()
+            LinkState.call.value = CallInfo()
+            Notifs.cancelCall(ctx)
+            LinkState.remoteStatus.value = RemoteStatus.SEARCHING
+            backoff = if (connectedOnce) 1000L else minOf(backoff * 2, 15_000L)
+            delay(backoff)
+        }
+    }
+
+    private fun session(peer: Peer) {
+        val found = LinkState.discovered.value[peer.id]
+        val ip = found?.ip ?: peer.ip ?: return
+        val port = found?.port ?: HostServer.PORT
+        LinkState.remoteStatus.value = RemoteStatus.CONNECTING
+        val socket = Socket()
+        socket.connect(InetSocketAddress(ip, port), 4000)
+        socket.soTimeout = 10_000
+        socket.tcpNoDelay = true
+        val l = SecureLink(socket)
+        try {
+            l.sendJson(JSONObject().put("mode", "auth").put("id", Prefs.deviceId).put("name", Prefs.deviceName))
+            val challenge = l.receiveJson()
+            if (challenge.optString("t") == "error") {
+                if (challenge.optString("m") == "not_paired") {
+                    Prefs.removePeer(peer.id)
+                    LinkState.toast("The SIM phone no longer has this device paired. Pair again to continue.")
+                }
+                return
+            }
+            l.sendSealed(peer.key, JSONObject().put("t", "auth").put("n", challenge.getString("n")))
+            val ready = l.receiveSealed(peer.key)
+            l.key = peer.key
+            l.resetSeq()
+            link = l
+            socket.soTimeout = 45_000
+            connectedOnce = true
+
+            LinkState.hostName.value = ready.optString("hostName", peer.name)
+            val sims = ready.optJSONArray("sims")
+            LinkState.sims.value = (0 until (sims?.length() ?: 0)).map {
+                val o = sims!!.getJSONObject(it)
+                SimInfo(o.getInt("i"), o.getString("l"))
+            }
+            LinkState.remoteStatus.value = RemoteStatus.CONNECTED
+            if (ip != peer.ip) Prefs.updatePeerIp(peer.id, ip)
+
+            pingJob = scope.launch(Dispatchers.IO) {
+                while (isActive) {
+                    delay(15_000)
+                    send(JSONObject().put("t", "ping"))
+                }
+            }
+            send(JSONObject().put("t", "sync"))
+            while (true) handleEvent(l.receiveSecure())
+        } finally {
+            l.close()
+        }
+    }
+
+    private fun handleEvent(o: JSONObject) {
+        when (o.optString("t")) {
+            "call_state" -> {
+                val state = o.optString("state", "idle")
+                val number = if (o.isNull("number")) null else o.optString("number")
+                LinkState.call.value = CallInfo(state, number)
+                if (state == "ringing") Notifs.incomingCall(ctx, number, LinkState.hostName.value) else Notifs.cancelCall(ctx)
+            }
+            "sms_in" -> {
+                val m = Msg(
+                    id = o.getString("id"),
+                    address = o.getString("from"),
+                    body = o.getString("body"),
+                    ts = o.getLong("ts"),
+                    incoming = true,
+                    otp = o.optString("otp").takeIf { it.isNotEmpty() },
+                )
+                MessageStore.add(m)
+                if (!LinkState.appVisible) Notifs.incomingSms(ctx, m)
+            }
+            "ack" -> {
+                val sent = pending.remove(o.optString("rid"))
+                if (o.optBoolean("ok")) sent?.let { MessageStore.add(it) }
+                else LinkState.toast(o.optString("err").ifEmpty { "That didn't work on the SIM phone." })
+            }
+        }
+    }
+}
+
+/** Main-thread-safe wrappers for UI code. Each returns false if the host isn't connected. */
+object RemoteApi {
+    private fun client() = RemoteClient.current
+
+    suspend fun dial(number: String, sim: Int?): Boolean = withContext(Dispatchers.IO) {
+        client()?.send(JSONObject().put("t", "dial").put("rid", Prefs.newId()).put("number", number).apply {
+            if (sim != null) put("sim", sim)
+        }) ?: false
+    }
+
+    suspend fun answer(): Boolean = withContext(Dispatchers.IO) {
+        client()?.send(JSONObject().put("t", "answer").put("rid", Prefs.newId())) ?: false
+    }
+
+    suspend fun hangup(): Boolean = withContext(Dispatchers.IO) {
+        client()?.send(JSONObject().put("t", "hangup").put("rid", Prefs.newId())) ?: false
+    }
+
+    suspend fun sendSms(to: String, body: String): Boolean = withContext(Dispatchers.IO) {
+        val c = client() ?: return@withContext false
+        val rid = Prefs.newId()
+        c.pending[rid] = Msg(rid, to, body, System.currentTimeMillis(), incoming = false)
+        c.send(JSONObject().put("t", "sms_send").put("rid", rid).put("to", to).put("body", body))
+    }
+}
