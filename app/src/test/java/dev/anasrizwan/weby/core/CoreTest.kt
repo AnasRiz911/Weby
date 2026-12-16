@@ -53,3 +53,14 @@ class DataKeyTest {
         assertEquals("hdfc-bk", DataStore.key("HDFC-BK"))
     }
 }
+
+class CrashTraceTest {
+    @Test fun traceHasClassNamesButNeverMessages() {
+        val e = IllegalStateException("secret message from 9876543210", RuntimeException("inner secret"))
+        val t = dev.anasrizwan.weby.crash.CrashReporter.formatTrace(e)
+        assertTrue(t.contains("java.lang.IllegalStateException"))
+        assertTrue(t.contains("Caused by: java.lang.RuntimeException"))
+        assertTrue(!t.contains("secret"))
+        assertTrue(!t.contains("9876543210"))
+    }
+}

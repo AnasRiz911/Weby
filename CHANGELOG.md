@@ -4,6 +4,11 @@ All notable changes to Weby are documented here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-16
+### Added
+- Crash reports: if Weby crashes it saves a sanitized report (no messages, contacts, numbers or error text) and, on the next launch, lets you email it to the developer or open a pre-filled GitHub issue. Nothing is sent unless you choose.
+- Each release now includes a `mapping` file so crash traces can be decoded.
+
 ## [0.3.0] - 2026-12-16
 ### Added
 - Bluetooth link between your devices as a backup to Wi-Fi. Weby tries Wi-Fi first and falls back to Bluetooth automatically, so it keeps working on different networks or when Wi-Fi drops. The banner shows which one is active.

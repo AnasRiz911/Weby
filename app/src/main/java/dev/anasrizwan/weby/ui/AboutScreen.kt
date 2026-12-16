@@ -129,7 +129,7 @@ fun AboutScreen() {
 
         SectionCard("How your data is handled", Icons.Rounded.Info) {
             Text(
-                "Weby talks only between your own devices over your local network, encrypted with keys created when you pair. There are no Weby servers and no accounts, analytics or ads. The app contacts GitHub only to check for updates.",
+                "Weby talks only between your own devices over your local network, encrypted with keys created when you pair. There are no Weby servers and no accounts, analytics or ads. The app contacts GitHub only to check for updates. If Weby crashes it offers to send a report, and sends nothing unless you choose.",
                 style = MaterialTheme.typography.bodyMedium,
             )
         }

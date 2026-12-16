@@ -1,0 +1,16 @@
+name: Crash report
+description: Weby crashed. The app can pre-fill this form for you.
+labels: [crash]
+body:
+  - type: textarea
+    id: report
+    attributes:
+      label: Crash report
+      description: Pre-filled by the app. It contains no messages, contacts, call history or phone numbers.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What were you doing when it crashed?

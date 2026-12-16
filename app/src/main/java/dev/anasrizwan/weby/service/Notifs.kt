@@ -23,10 +23,12 @@ object Notifs {
     const val CH_OTP = "otp"
     const val CH_CALL = "calls"
     const val CH_UPDATE = "updates"
+    const val CH_CRASH = "crash"
 
     const val ID_SERVICE = 1
     const val ID_CALL = 2
     const val ID_UPDATE = 3
+    const val ID_CRASH = 4
 
     fun createChannels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -39,6 +41,7 @@ object Notifs {
                     .apply { lockscreenVisibility = Notification.VISIBILITY_PRIVATE },
                 NotificationChannel(CH_CALL, "Incoming calls", NotificationManager.IMPORTANCE_HIGH),
                 NotificationChannel(CH_UPDATE, "App updates", NotificationManager.IMPORTANCE_DEFAULT),
+                NotificationChannel(CH_CRASH, "Crash reports", NotificationManager.IMPORTANCE_LOW),
             )
         )
     }
@@ -120,6 +123,19 @@ object Notifs {
             b.addAction(0, "Copy code", serviceAction(ctx, LinkService.ACTION_COPY, m.id.hashCode(), "code" to otp))
         }
         NotificationManagerCompat.from(ctx).notify(m.id.hashCode(), b.build())
+    }
+
+    @SuppressLint("MissingPermission")
+    fun crashReport(ctx: Context) {
+        if (!canNotify(ctx)) return
+        val n = NotificationCompat.Builder(ctx, CH_CRASH)
+            .setSmallIcon(R.drawable.ic_stat_weby)
+            .setContentTitle("Weby stopped unexpectedly")
+            .setContentText("Tap to review and send a crash report to the developer.")
+            .setAutoCancel(true)
+            .setContentIntent(openApp(ctx))
+            .build()
+        NotificationManagerCompat.from(ctx).notify(ID_CRASH, n)
     }
 
     @SuppressLint("MissingPermission")

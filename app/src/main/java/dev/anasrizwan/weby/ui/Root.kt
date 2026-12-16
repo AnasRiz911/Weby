@@ -115,6 +115,7 @@ fun WebyRoot() {
         }
     }
     UpdatePrompt()
+    CrashPrompt()
 }
 
 // ---- First run: choose what this device is -----------------------------------------------------

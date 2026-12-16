@@ -65,6 +65,7 @@ Releases are built and signed by GitHub Actions. See [docs/releasing.md](docs/re
 | Project site | <https://anasriz911.github.io/Weby/> |
 | Report a bug / request a feature | [Issues](https://github.com/AnasRiz911/Weby/issues/new/choose) |
 | Security reports | [SECURITY.md](SECURITY.md) |
+| Crash reports | [docs/crash-reports.md](docs/crash-reports.md) |
 | Contributing | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | Privacy · Terms · License | [PRIVACY.md](PRIVACY.md) · [TERMS.md](TERMS.md) · [LICENSE](LICENSE) |
 

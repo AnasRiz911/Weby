@@ -41,6 +41,9 @@ Devices pair using a one-time 8-digit code that is shown on the SIM phone and ex
 ## Internet requests
 When you open Weby, and about every 6 hours in the background, Weby asks `api.github.com` for the latest release of this project. GitHub receives your IP address and the app's user agent (`Weby/<version>`), as with any web request, and handles it under [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement). Update files are downloaded from GitHub only after you tap *Update*.
 
+## Crash reports
+If Weby crashes it saves a short report on the device and shows a notification. The next time you open the app it shows you the report and lets you email it to the developer, open a GitHub issue, copy it or discard it. **Nothing is sent unless you choose.** The report contains the app version, device make and model, Android version, the app's role and connection type, and the technical stack trace. It does not contain messages, contacts, call history, phone numbers or exception message text.
+
 ## Sharing
 The developer does not sell, share or receive your data. There are no third-party SDKs in the app.
 
