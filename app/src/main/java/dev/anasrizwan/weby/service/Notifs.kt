@@ -16,6 +16,7 @@ import androidx.core.app.RemoteInput
 import dev.anasrizwan.weby.core.DataStore
 import dev.anasrizwan.weby.MainActivity
 import dev.anasrizwan.weby.R
+import dev.anasrizwan.weby.ui.CallActivity
 import dev.anasrizwan.weby.core.Msg
 import dev.anasrizwan.weby.update.UpdateInfo
 
@@ -68,6 +69,11 @@ object Notifs {
         )
     }
 
+    private fun callScreen(ctx: Context): PendingIntent = PendingIntent.getActivity(
+        ctx, 77, Intent(ctx, CallActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
     private fun serviceExtras(ctx: Context, action: String, code: Int, mutable: Boolean, vararg extras: Pair<String, String>): PendingIntent {
         val i = Intent(ctx, LinkService::class.java).setAction(action)
         extras.forEach { i.putExtra(it.first, it.second) }
@@ -112,7 +118,8 @@ object Notifs {
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setOngoing(true)
             .setOnlyAlertOnce(false)
-            .setContentIntent(openApp(ctx))
+            .setContentIntent(callScreen(ctx))
+            .setFullScreenIntent(callScreen(ctx), true)
             .addAction(0, "Answer", serviceAction(ctx, LinkService.ACTION_ANSWER, 10))
             .addAction(0, "Decline", serviceAction(ctx, LinkService.ACTION_REJECT, 11))
         if (number != null) {
@@ -137,7 +144,7 @@ object Notifs {
             .setOngoing(true)
             .setSilent(true)
             .setUsesChronometer(!dialing)
-            .setContentIntent(openApp(ctx))
+            .setContentIntent(callScreen(ctx))
             .addAction(0, "Hang up", serviceAction(ctx, LinkService.ACTION_REJECT, 11))
             .build()
         NotificationManagerCompat.from(ctx).notify(ID_ONGOING, n)

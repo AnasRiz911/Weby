@@ -101,6 +101,11 @@ fun WebyRoot() {
     val role by LinkState.role.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(Unit) { LinkState.toasts.collect { snackbar.showSnackbar(it) } }
+    val liveCall by LinkState.call.collectAsStateWithLifecycle()
+    val appCtx = LocalContext.current
+    LaunchedEffect(liveCall.state, role) {
+        if (role == Role.REMOTE && liveCall.state != "idle") CallActivity.launch(appCtx)
+    }
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         AnimatedContent(

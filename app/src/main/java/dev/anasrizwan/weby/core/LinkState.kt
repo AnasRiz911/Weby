@@ -31,6 +31,12 @@ object LinkState {
     val audioNote = MutableStateFlow("")
     val audioSpeaker = MutableStateFlow(true)
     val audioMuted = MutableStateFlow(false)
+    /** 0..1 loudness of what this device plays (caller) and sends (you); drives the call screen's meters. */
+    val audioInLevel = MutableStateFlow(0f)
+    val audioOutLevel = MutableStateFlow(0f)
+    /** What the SIM phone says about call audio: "", "ready", "not_paired", "unsupported_os", "helper_down". */
+    val audioCaps = MutableStateFlow("")
+    val callStartedAt = MutableStateFlow(0L)
 
     /** "Wi-Fi" or "Bluetooth" while connected, otherwise empty. */
     val transport = MutableStateFlow("")

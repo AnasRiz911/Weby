@@ -34,6 +34,15 @@ object RemoteAudio {
     private var micThread: Thread? = null
     private var prevMode = AudioManager.MODE_NORMAL
     private var prevSpeaker = false
+    private var lastLevelAt = 0L
+
+    private fun level(pcm: ShortArray, n: Int): Float {
+        if (n <= 0) return 0f
+        var sum = 0.0
+        for (i in 0 until n) { val v = pcm[i].toDouble(); sum += v * v }
+        val rms = Math.sqrt(sum / n) / 32768.0
+        return (Math.sqrt(rms) * 1.6).toFloat().coerceIn(0f, 1f)   // a gentle curve so speech moves the bar
+    }
 
     fun start(ctx: Context, listen: Boolean, speak: Boolean) {
         if (running) return
@@ -66,6 +75,12 @@ object RemoteAudio {
                     while (running) {
                         val f = incoming.poll(40, TimeUnit.MILLISECONDS) ?: silence
                         t.write(f, 0, f.size)
+                        val now = System.currentTimeMillis()
+                        if (now - lastLevelAt > 80) {
+                            lastLevelAt = now
+                            val sh = ShortArray(f.size / 2) { i -> ((f[i * 2 + 1].toInt() shl 8) or (f[i * 2].toInt() and 0xff)).toShort() }
+                            LinkState.audioInLevel.value = level(sh, sh.size)
+                        }
                     }
                 } catch (_: Exception) {
                 }
@@ -93,6 +108,7 @@ object RemoteAudio {
                                 val n = r.read(buf, 0, FRAME, AudioRecord.READ_BLOCKING)
                                 if (n <= 0) continue
                                 if (LinkState.audioMuted.value) java.util.Arrays.fill(buf, 0, n, 0)
+                                LinkState.audioOutLevel.value = level(buf, n)
                                 for (i in 0 until n) { bytes[i * 2] = buf[i].toByte(); bytes[i * 2 + 1] = (buf[i].toInt() shr 8).toByte() }
                                 RemoteClient.current?.send(
                                     JSONObject().put("t", "au").put("d", Base64.encodeToString(bytes, 0, n * 2, Base64.NO_WRAP)),
@@ -128,6 +144,8 @@ object RemoteAudio {
         am.isSpeakerphoneOn = prevSpeaker
         am.mode = prevMode
         LinkState.audioLive.value = false
+        LinkState.audioInLevel.value = 0f
+        LinkState.audioOutLevel.value = 0f
         LinkState.audioNote.value = note
     }
 }

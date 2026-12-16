@@ -4,6 +4,13 @@ All notable changes to Weby are documented here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-16
+### Added
+- Full-screen call screen on your other device for incoming and outgoing calls (shown over the lock screen, like a phone's dialer): caller name or number, call timer, Answer / Decline / Hang up, mute and speaker, and a shortcut to message the caller.
+- Plain call-audio status on that screen: whether the voice is on this device, live "hearing the caller" and "sending your voice" level meters, and the exact reason when audio is not available (SIM phone not set up, Android 10, helper not running, or Weby on the SIM phone is out of date).
+- The SIM phone now reports its call-audio state to your other devices.
+- Android 14+: a button to allow full-screen incoming-call screens.
+
 ## [0.6.0] - 2026-12-16
 ### Added
 - **Call audio on your other device.** After a one-time pairing with the SIM phone's own Wireless debugging, a call placed or answered from another device plays through that device's speaker and microphone, while the SIM phone stays free. Speaker and mute buttons on the call card, a *Use this device for audio* button, and a *Test call audio* check on the SIM phone. Adapted from the open-source Tether project (MIT); see NOTICE.md.

@@ -71,6 +71,7 @@ fun DialerScreen() {
     ) {
         ConnectionBanner(status, hostName)
 
+        FullScreenNotice()
         AnimatedVisibility(visible = call.state != "idle") { InCallCard(call.state, call.number) }
 
         Text(

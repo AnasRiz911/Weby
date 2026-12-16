@@ -58,11 +58,20 @@ class HostAudio(
         return "Helper running (Android ${h.optInt("sdk")}, call interception: $icp)"
     }
 
+    /** What a remote should be told about call audio on this phone (shown on its call screen). */
+    fun capsEvent(): JSONObject = JSONObject().put("t", "audio_caps").put("state", when {
+        !Adb.supported -> "unsupported_os"
+        !Prefs.adbPaired -> "not_paired"
+        LinkState.audioReady.value -> "ready"
+        else -> "helper_down"
+    })
+
     private fun setStatus(s: String) { LinkState.audioSetup.value = s }
 
     /** A remote asked to carry this call's voice (it placed or answered the call, or tapped "Use this device"). */
     fun take(peerId: String) {
         owner = peerId
+        sendTo(peerId, capsEvent())
         maybeStart()
     }
 

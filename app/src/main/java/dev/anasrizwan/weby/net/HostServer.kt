@@ -272,6 +272,7 @@ class HostServer(private val ctx: Context, private val scope: CoroutineScope) {
         publishRemotes()
         try {
             link.sendSecure(LinkBus.callEvent())
+            link.sendSecure(audio.capsEvent())
             audio.prepare()
             while (true) handleCommand(peer, link, link.receiveSecure())
         } catch (_: Exception) {

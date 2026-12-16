@@ -275,6 +275,8 @@ class RemoteClient(private val ctx: Context, private val scope: CoroutineScope) 
                 val number = if (o.isNull("number")) null else o.optString("number")
                 val was = LinkState.call.value.state
                 LinkState.call.value = CallInfo(state, number)
+                if (state == "active" && was != "active") LinkState.callStartedAt.value = System.currentTimeMillis()
+                if (state == "idle") LinkState.callStartedAt.value = 0L
                 if (state == "idle" && was != "idle") {
                     scope.launch(Dispatchers.IO) {
                         delay(1500)
@@ -287,6 +289,7 @@ class RemoteClient(private val ctx: Context, private val scope: CoroutineScope) 
                     else -> { Notifs.cancelCall(ctx); Notifs.cancelOngoing(ctx) }
                 }
             }
+            "audio_caps" -> LinkState.audioCaps.value = o.optString("state")
             "au" -> dev.anasrizwan.weby.audio.RemoteAudio.play(o.optString("d"))
             "audio_on" -> dev.anasrizwan.weby.audio.RemoteAudio.start(
                 ctx, listen = o.optBoolean("listen", true), speak = o.optBoolean("speak", true),
