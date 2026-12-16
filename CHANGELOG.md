@@ -4,6 +4,11 @@ All notable changes to Weby are documented here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-16
+### Changed
+- Now uses the real Material 3 Expressive theme and motion scheme, plus the expressive loading indicator.
+- Built against Android 17 (API 37); still runs on Android 10 to 17.
+
 ## [0.2.0] - 2026-12-16
 ### Added
 - Call history, contacts and message history from your SIM phone, shown on your other devices.
