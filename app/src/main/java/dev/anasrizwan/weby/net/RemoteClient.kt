@@ -173,6 +173,7 @@ class RemoteClient(private val ctx: Context, private val scope: CoroutineScope) 
             pingJob?.cancel()
             LinkState.call.value = CallInfo()
             Notifs.cancelCall(ctx)
+            dev.anasrizwan.weby.audio.RemoteAudio.stop(ctx)
             LinkState.remoteStatus.value = RemoteStatus.SEARCHING
             backoff = if (connectedOnce) 1000L else minOf(backoff * 2, 15_000L)
             delay(backoff)
@@ -286,6 +287,11 @@ class RemoteClient(private val ctx: Context, private val scope: CoroutineScope) 
                     else -> { Notifs.cancelCall(ctx); Notifs.cancelOngoing(ctx) }
                 }
             }
+            "au" -> dev.anasrizwan.weby.audio.RemoteAudio.play(o.optString("d"))
+            "audio_on" -> dev.anasrizwan.weby.audio.RemoteAudio.start(
+                ctx, listen = o.optBoolean("listen", true), speak = o.optBoolean("speak", true),
+            )
+            "audio_off" -> dev.anasrizwan.weby.audio.RemoteAudio.stop(ctx, o.optString("why"))
             "sms_in" -> {
                 val m = Msg(
                     id = o.getString("id"),
@@ -355,6 +361,10 @@ object RemoteApi {
 
     suspend fun answer(): Boolean = withContext(Dispatchers.IO) {
         client()?.send(JSONObject().put("t", "answer").put("rid", Prefs.newId())) ?: false
+    }
+
+    suspend fun takeAudio(): Boolean = withContext(Dispatchers.IO) {
+        client()?.send(JSONObject().put("t", "audio_take")) ?: false
     }
 
     suspend fun hangup(): Boolean = withContext(Dispatchers.IO) {

@@ -38,6 +38,13 @@ class LinkService : Service() {
         const val ACTION_REPLY = "dev.anasrizwan.weby.REPLY"
         const val ACTION_REPLY_DECLINE = "dev.anasrizwan.weby.REPLY_DECLINE"
         const val ACTION_CALLBACK = "dev.anasrizwan.weby.CALLBACK"
+        const val ACTION_MIC = "dev.anasrizwan.weby.MIC"
+
+        /** Asks the service to also count as a microphone service while a call's voice is carried (Android 14+ needs it). */
+        fun micOn(ctx: Context) {
+            try { ContextCompat.startForegroundService(ctx, Intent(ctx, LinkService::class.java).setAction(ACTION_MIC)) }
+            catch (_: Exception) {}
+        }
 
         fun start(ctx: Context) {
             try {
@@ -64,10 +71,11 @@ class LinkService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // A foreground service must call startForeground promptly after being started.
         try {
-            ServiceCompat.startForeground(
-                this, Notifs.ID_SERVICE, Notifs.service(this, statusText()),
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
-            )
+            var type = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+            if (intent?.action == ACTION_MIC &&
+                checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            ServiceCompat.startForeground(this, Notifs.ID_SERVICE, Notifs.service(this, statusText()), type)
         } catch (_: Exception) {
             // Android refused a foreground start from the background (e.g. a notification button tapped while the
             // service was not running). The requested action below still runs; the link resumes when the app opens.

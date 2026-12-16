@@ -45,6 +45,16 @@ object Prefs {
         get() = sp.getBoolean("sharing", true)
         set(v) = sp.edit().putBoolean("sharing", v).apply()
 
+    /** Host only: Wireless debugging was paired, so call audio can be set up. */
+    var adbPaired: Boolean
+        get() = sp.getBoolean("adb_paired", false)
+        set(v) = sp.edit().putBoolean("adb_paired", v).apply()
+
+    /** Host only: also mute the SIM phone's own microphone during a bridged call (some phones then lose the injected voice). */
+    var audioMuteMic: Boolean
+        get() = sp.getBoolean("audio_mute_mic", false)
+        set(v) = sp.edit().putBoolean("audio_mute_mic", v).apply()
+
     var lastNotifiedUpdate: Int
         get() = sp.getInt("last_notified_update", 0)
         set(v) = sp.edit().putInt("last_notified_update", v).apply()

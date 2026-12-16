@@ -56,6 +56,9 @@ class HostServer(private val ctx: Context, private val scope: CoroutineScope) {
     private val sessions = ConcurrentHashMap<String, SecureLink>()
     private val handshakes = AtomicInteger(0)
     private val calls = CallController(ctx)
+    private val audio = dev.anasrizwan.weby.audio.HostAudio(ctx, scope) { id, o ->
+        sessions[id]?.let { l -> try { l.sendSecure(o) } catch (_: Exception) { l.close() } }
+    }
     private var nsd: NsdManager? = null
     private var registration: NsdManager.RegistrationListener? = null
     private val jobs = mutableListOf<Job>()
@@ -64,7 +67,13 @@ class HostServer(private val ctx: Context, private val scope: CoroutineScope) {
         LinkState.hostRunning.value = true
         jobs += scope.launch(Dispatchers.IO) { acceptLoop() }
         jobs += scope.launch(Dispatchers.IO) { btLoop() }
-        jobs += scope.launch(Dispatchers.IO) { LinkBus.events.collect { broadcast(it) } }
+        jobs += scope.launch(Dispatchers.IO) {
+            LinkBus.events.collect {
+                if (it.optString("t") == "call_state") audio.onCallState(it.optString("state"))
+                broadcast(it)
+            }
+        }
+        audio.prepare()
         jobs += scope.launch {
             while (isActive) {
                 delay(1000)
@@ -263,21 +272,24 @@ class HostServer(private val ctx: Context, private val scope: CoroutineScope) {
         publishRemotes()
         try {
             link.sendSecure(LinkBus.callEvent())
-            while (true) handleCommand(link, link.receiveSecure())
+            audio.prepare()
+            while (true) handleCommand(peer, link, link.receiveSecure())
         } catch (_: Exception) {
         } finally {
-            if (sessions[peer.id] === link) sessions.remove(peer.id)
+            if (sessions[peer.id] === link) { sessions.remove(peer.id); audio.peerLeft(peer.id) }
             publishRemotes()
         }
     }
 
-    private fun handleCommand(link: SecureLink, m: JSONObject) {
+    private fun handleCommand(peer: Peer, link: SecureLink, m: JSONObject) {
         val rid = m.optString("rid")
         when (m.optString("t")) {
             "ping" -> link.sendSecure(JSONObject().put("t", "pong"))
             "sync" -> link.sendSecure(LinkBus.callEvent())
-            "dial" -> ack(link, rid, calls.dial(m.optString("number"), if (m.has("sim")) m.getInt("sim") else null))
-            "answer" -> ack(link, rid, calls.answer())
+            "au" -> audio.onUplink(peer.id, m.optString("d"))
+            "audio_take" -> audio.take(peer.id)
+            "dial" -> { audio.take(peer.id); ack(link, rid, calls.dial(m.optString("number"), if (m.has("sim")) m.getInt("sim") else null)) }
+            "answer" -> { audio.take(peer.id); ack(link, rid, calls.answer()) }
             "hangup" -> ack(link, rid, calls.hangup())
             "list" -> {
                 val what = m.optString("what")

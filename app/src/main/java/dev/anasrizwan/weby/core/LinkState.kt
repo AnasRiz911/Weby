@@ -22,6 +22,16 @@ object LinkState {
     val call = MutableStateFlow(CallInfo())
     val discovered = MutableStateFlow<Map<String, DiscoveredHost>>(emptyMap())
 
+    /** Host: call-audio helper status line for the UI ("" = not set up). */
+    val audioSetup = MutableStateFlow("")
+    val audioReady = MutableStateFlow(false)
+
+    /** Remote: this device is carrying the current call's voice. */
+    val audioLive = MutableStateFlow(false)
+    val audioNote = MutableStateFlow("")
+    val audioSpeaker = MutableStateFlow(true)
+    val audioMuted = MutableStateFlow(false)
+
     /** "Wi-Fi" or "Bluetooth" while connected, otherwise empty. */
     val transport = MutableStateFlow("")
 

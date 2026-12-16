@@ -17,6 +17,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material.icons.rounded.VolumeDown
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CallEnd
@@ -183,10 +186,32 @@ private fun InCallCard(state: String, number: String?) {
                     colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
                 ) { Icon(Icons.Rounded.CallEnd, if (state == "ringing") "Decline" else "Hang up") }
             }
-            Text(
-                "Audio plays on the SIM phone: its Bluetooth headset if one is connected, otherwise its speaker or earpiece.",
-                style = MaterialTheme.typography.bodySmall,
-            )
+            val live by LinkState.audioLive.collectAsStateWithLifecycle()
+            val note by LinkState.audioNote.collectAsStateWithLifecycle()
+            val speaker by LinkState.audioSpeaker.collectAsStateWithLifecycle()
+            val muted by LinkState.audioMuted.collectAsStateWithLifecycle()
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            if (live) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    androidx.compose.material3.FilledTonalIconButton(onClick = { dev.anasrizwan.weby.audio.RemoteAudio.setSpeaker(ctx, !speaker) }) {
+                        Icon(if (speaker) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeDown, if (speaker) "Speaker on" else "Earpiece")
+                    }
+                    androidx.compose.material3.FilledTonalIconButton(onClick = { LinkState.audioMuted.value = !muted }) {
+                        Icon(if (muted) Icons.Rounded.MicOff else Icons.Rounded.Mic, if (muted) "Unmute" else "Mute")
+                    }
+                }
+                Text("You are hearing and speaking on this device.", style = MaterialTheme.typography.bodySmall)
+            } else {
+                if (state == "active") {
+                    androidx.compose.material3.FilledTonalButton(onClick = { scope.launch { RemoteApi.takeAudio() } }) {
+                        Text("Use this device for audio")
+                    }
+                }
+                Text(
+                    note.ifEmpty { "Audio plays on the SIM phone: its Bluetooth headset if one is connected, otherwise its speaker or earpiece. Set up call audio on the SIM phone to hear calls here." },
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
         }
     }
 }

@@ -1,0 +1,145 @@
+package dev.anasrizwan.weby.audio
+
+import android.content.Context
+import android.util.Base64
+import dev.anasrizwan.weby.adb.Adb
+import dev.anasrizwan.weby.core.LinkState
+import dev.anasrizwan.weby.core.Prefs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+/**
+ * SIM-phone side of call audio. The device that placed or answered the call (the "owner") gets the far end's voice
+ * and its own microphone is injected into the call, through the shell helper. Everything else about the call is
+ * unchanged, so the SIM phone itself can still be used.
+ */
+class HostAudio(
+    private val ctx: Context,
+    private val scope: CoroutineScope,
+    private val sendTo: (peerId: String, JSONObject) -> Unit,
+) {
+    private val bridge = HelperBridge(ctx)
+    @Volatile private var owner: String? = null
+    @Volatile private var active = false
+    @Volatile private var callState = "idle"
+
+    companion object { @Volatile var current: HostAudio? = null }
+
+    init {
+        current = this
+        bridge.onDown = { pcm ->
+            owner?.let { sendTo(it, JSONObject().put("t", "au").put("d", Base64.encodeToString(pcm, Base64.NO_WRAP))) }
+        }
+        bridge.onClosed = { if (active) { active = false; LinkState.audioReady.value = false } }
+    }
+
+    private fun supported() = Adb.supported && Prefs.adbPaired
+
+    /** Warms the helper up in the background so the first call has audio straight away. */
+    fun prepare() {
+        if (!supported()) { setStatus(if (!Adb.supported) "Needs Android 11 or newer" else ""); return }
+        scope.launch(Dispatchers.IO) {
+            try {
+                val ok = bridge.ensureRunning()
+                LinkState.audioReady.value = ok
+                setStatus(if (ok) describeHello() else "The audio helper did not start. Turn Wi-Fi and Wireless debugging on.")
+            } catch (t: Throwable) {
+                LinkState.audioReady.value = false
+                setStatus("Audio helper unavailable: ${(t.message ?: t.javaClass.simpleName).take(80)}")
+            }
+        }
+    }
+
+    private fun describeHello(): String {
+        val h = bridge.hello ?: return "Ready"
+        val icp = if (h.isNull("interceptable")) "unknown" else if (h.optBoolean("interceptable")) "yes" else "no"
+        return "Helper running (Android ${h.optInt("sdk")}, call interception: $icp)"
+    }
+
+    private fun setStatus(s: String) { LinkState.audioSetup.value = s }
+
+    /** A remote asked to carry this call's voice (it placed or answered the call, or tapped "Use this device"). */
+    fun take(peerId: String) {
+        owner = peerId
+        maybeStart()
+    }
+
+    fun onCallState(state: String) {
+        callState = state
+        when (state) {
+            "idle" -> stop("")
+            "ringing" -> prepare()
+            else -> maybeStart()
+        }
+    }
+
+    private fun maybeStart() {
+        val o = owner ?: return
+        if (callState != "active" || active) return
+        if (!supported()) {
+            sendTo(o, JSONObject().put("t", "audio_off").put("why", "Call audio is not set up on the SIM phone. Voice stays on that phone."))
+            return
+        }
+        scope.launch(Dispatchers.IO) {
+            try {
+                if (!bridge.ensureRunning()) throw IllegalStateException("helper not running")
+                active = true
+                bridge.startAudio(Prefs.audioMuteMic)
+                val info = bridge.awaitInfo(3000)
+                if (info == null || !info.optBoolean("audio")) {
+                    active = false
+                    val why = info?.optString("errors").orEmpty().ifEmpty { "this phone does not allow call-audio access" }
+                    sendTo(o, JSONObject().put("t", "audio_off").put("why", "No call audio: $why"))
+                    return@launch
+                }
+                val canInject = !info.isNull("inject")
+                val canCapture = !info.isNull("capture")
+                sendTo(
+                    o, JSONObject().put("t", "audio_on")
+                        .put("listen", canCapture).put("speak", canInject)
+                        .put("method", "${info.optString("capture")}/${info.optString("inject")}"),
+                )
+            } catch (t: Throwable) {
+                active = false
+                sendTo(o, JSONObject().put("t", "audio_off").put("why", "No call audio: ${(t.message ?: "helper error").take(100)}"))
+            }
+        }
+    }
+
+    private fun stop(why: String) {
+        val o = owner
+        if (active) { active = false; scope.launch(Dispatchers.IO) { bridge.stopAudio() } }
+        if (o != null) sendTo(o, JSONObject().put("t", "audio_off").put("why", why))
+        owner = null
+    }
+
+    fun onUplink(peerId: String, b64: String) {
+        if (!active || peerId != owner) return
+        bridge.sendUp(Base64.decode(b64, Base64.NO_WRAP))
+    }
+
+    fun peerLeft(peerId: String) {
+        if (peerId == owner) { if (active) { active = false; scope.launch(Dispatchers.IO) { bridge.stopAudio() } }; owner = null }
+    }
+
+    /** Settings test: starts the helper and reports what this phone allows, without a call. */
+    fun selfTest(): String = try {
+        if (!Adb.supported) "Needs Android 11 or newer."
+        else if (!Prefs.adbPaired) "Pair Wireless debugging first."
+        else if (!bridge.ensureRunning()) "The helper did not start. Check that Wi-Fi and Wireless debugging are on."
+        else {
+            val h = bridge.hello
+            val sdk = h?.optInt("sdk") ?: 0
+            when {
+                sdk < 30 -> "Call audio needs Android 11 or newer."
+                h?.has("interceptable") == true && !h.isNull("interceptable") && !h.optBoolean("interceptable") && sdk >= 33 ->
+                    "Helper runs, but this phone's firmware does not allow call interception. Calls will keep their voice on this phone."
+                else -> "Helper runs. Call audio will be tried on the next call (${h?.optString("capture")} / ${h?.optString("inject")})."
+            }
+        }
+    } catch (t: Throwable) {
+        "Test failed: ${(t.message ?: t.javaClass.simpleName).take(100)}"
+    }.also { setStatus(it) }
+}

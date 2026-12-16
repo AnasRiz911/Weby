@@ -78,6 +78,8 @@ fun HostStatusScreen() {
             }
         }
 
+        CallAudioCard()
+
         SectionCard("Connected devices", Icons.Rounded.Devices) {
             if (remotes.isEmpty()) {
                 Text(

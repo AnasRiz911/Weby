@@ -26,6 +26,7 @@ object Notifs {
     const val CH_CALL = "calls"
     const val CH_UPDATE = "updates"
     const val CH_CRASH = "crash"
+    const val CH_SETUP = "setup"
 
     const val ID_SERVICE = 1
     const val ID_CALL = 2
@@ -46,6 +47,7 @@ object Notifs {
                 NotificationChannel(CH_CALL, "Incoming calls", NotificationManager.IMPORTANCE_HIGH),
                 NotificationChannel(CH_UPDATE, "App updates", NotificationManager.IMPORTANCE_DEFAULT),
                 NotificationChannel(CH_CRASH, "Crash reports", NotificationManager.IMPORTANCE_LOW),
+                NotificationChannel(CH_SETUP, "Call audio setup", NotificationManager.IMPORTANCE_HIGH),
             )
         )
     }
