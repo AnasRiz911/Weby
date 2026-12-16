@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.database.Cursor
 import android.provider.CallLog
-import android.provider.ContactsContract
+import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.Telephony
 import androidx.core.content.ContextCompat
 import org.json.JSONArray
@@ -63,11 +63,10 @@ object PhoneData {
     }
 
     private fun contacts(ctx: Context, offset: Int, items: JSONArray): Pg {
-        val phone = ContactsContract.CommonDataKinds.Phone
         val c = ctx.contentResolver.query(
-            phone.CONTENT_URI,
-            arrayOf(phone.DISPLAY_NAME, phone.NUMBER),
-            null, null, "${phone.DISPLAY_NAME} COLLATE NOCASE ASC",
+            Phone.CONTENT_URI,
+            arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER),
+            null, null, "${Phone.DISPLAY_NAME} COLLATE NOCASE ASC",
         ) ?: return Pg(0, false)
         c.use {
             return readPage(it, offset, CONTACT_PAGE, Int.MAX_VALUE, items) { cur ->
