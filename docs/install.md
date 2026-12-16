@@ -28,15 +28,25 @@ Done. Use the **Calls** and **Messages** tabs. The devices reconnect automatical
 2. In Weby on the other device go to **Devices → Bluetooth backup** and choose the SIM phone (or pick it in the Bluetooth list when first pairing).
 3. Weby uses Wi-Fi whenever it can and switches to Bluetooth automatically when it can't. The banner shows which one is active.
 
-Bluetooth carries the same encrypted link: calls control, messages, OTPs and history. It does not carry call audio.
+Bluetooth carries the same encrypted link: call control, messages, OTPs, history and, if set up, call audio.
 
 ## Hearing calls
-Android does not let an app carry a SIM call's audio to another device, so the voice always goes through the SIM phone. The practical way to talk hands-free:
-1. Pair Bluetooth earbuds, a headset or a car kit with the **SIM phone**, as you normally would.
-2. Dial or answer from any device with Weby. Android sends the call audio to the connected Bluetooth device automatically.
-3. Keep the SIM phone within Bluetooth range (about 10 m) of you. It can stay in a bag or another room and be used for other things meanwhile, except for other calls.
+By default Android keeps a SIM call's voice on the SIM phone, so the simplest hands-free option is Bluetooth earbuds paired to the **SIM phone**. Weby can also carry the voice to your other device's speaker and microphone, using the SIM phone's own *Wireless debugging* (the approach the open-source [Tether](https://github.com/amirwmr/tether) project pioneered).
 
-No headset? The call plays on the SIM phone's earpiece or speaker.
+### Call audio on your other device (optional, one time)
+On the **SIM phone**, Android 11 or newer, connected to Wi-Fi:
+1. Settings → About phone → tap *Build number* 7 times to unlock **Developer options**, then turn on **Wireless debugging**.
+2. In Weby open the *Status* tab → *Call audio* → **Show the code field**.
+3. In Developer options tap **Wireless debugging → Pair device with pairing code**, then type the 6 digits into the Weby notification.
+4. Tap **Test call audio**. It tells you what your phone allows.
+
+Then dial or answer a call from your other device: its speaker and microphone carry the voice (tap *Use this device for audio* if you answered on the SIM phone). Allow the microphone for Weby on that device.
+
+What to expect:
+- Android 13 and newer work best; 11-12 are limited; 10 is not supported. Some phones' firmware blocks it; Weby then says so and the voice stays on the SIM phone.
+- Wireless debugging switches off when Wi-Fi drops. Keep the SIM phone on Wi-Fi (turning on USB debugging helps it survive).
+- Weby never sends call audio anywhere except over its encrypted link to your own device. The pairing key stays in Weby's private storage; *Forget pairing* removes it.
+- If the caller hears the SIM phone's room, try *Also mute this phone's microphone*.
 
 ## Troubleshooting
 | Problem | Fix |
@@ -45,5 +55,5 @@ No headset? The call plays on the SIM phone's earpiece or speaker.
 | "That code isn't right" | Codes expire after 2 minutes and 5 wrong tries; tap *Show pairing code* again. |
 | Connection drops after a while | Set battery to *Unrestricted* on both devices; disable VPN or private DNS tricks that change local routing. |
 | Codes arrive late on Android 16/17 | Android protects some OTP texts from apps. See [Compatibility](../compatibility/). |
-| No voice on the call | Call audio plays on the SIM phone or its Bluetooth headset, not on the device you dialled from. See *Hearing calls* above. |
+| No voice on the call | Set up *Call audio* on the SIM phone (see *Hearing calls*), or pair Bluetooth earbuds with the SIM phone. |
 | Update says "can't install" | Allow *Install unknown apps* for Weby when prompted. The update only installs if signed with the same key. |

@@ -4,6 +4,11 @@ All notable changes to Weby are documented here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-16
+### Added
+- **Call audio on your other device.** After a one-time pairing with the SIM phone's own Wireless debugging, a call placed or answered from another device plays through that device's speaker and microphone, while the SIM phone stays free. Speaker and mute buttons on the call card, a *Use this device for audio* button, and a *Test call audio* check on the SIM phone. Adapted from the open-source Tether project (MIT); see NOTICE.md.
+- Android 13 and newer work best, 11-12 are limited, 10 is not supported; where a phone's firmware blocks it Weby says so and the voice stays on the SIM phone.
+
 ## [0.5.1] - 2026-12-16
 ### Fixed
 - Crash when tapping Answer, Decline, Reply or Call on a notification while Weby was in the background (Android refused to start the link service). The buttons now start it the way Android allows, and a refusal no longer crashes the app.
