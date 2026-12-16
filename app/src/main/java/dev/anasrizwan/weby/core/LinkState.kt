@@ -22,6 +22,9 @@ object LinkState {
     val call = MutableStateFlow(CallInfo())
     val discovered = MutableStateFlow<Map<String, DiscoveredHost>>(emptyMap())
 
+    /** "Wi-Fi" or "Bluetooth" while connected, otherwise empty. */
+    val transport = MutableStateFlow("")
+
     /** One-shot messages for the UI snackbar. */
     val toasts = MutableSharedFlow<String>(extraBufferCapacity = 8)
     fun toast(text: String) { toasts.tryEmit(text) }

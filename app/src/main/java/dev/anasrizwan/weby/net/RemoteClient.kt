@@ -40,47 +40,64 @@ class RemoteClient(private val ctx: Context, private val scope: CoroutineScope) 
     companion object {
         @Volatile var current: RemoteClient? = null
 
-        /** First-time pairing with a host using the 8-digit code shown on the host. */
-        suspend fun pairWith(ip: String, port: Int, code: String): Result<Peer> = withContext(Dispatchers.IO) {
-            val socket = Socket()
-            try {
-                socket.connect(InetSocketAddress(ip.trim(), port), 4000)
-                socket.soTimeout = 15_000
-                SecureLink(socket).use { link ->
-                    link.sendJson(JSONObject().put("mode", "pair").put("id", Prefs.deviceId).put("name", Prefs.deviceName))
-                    val challenge = link.receiveJson()
-                    if (challenge.optString("t") == "error") {
-                        return@withContext Result.failure(PairingException(friendly(challenge.optString("m"))))
-                    }
-                    val salt = Crypto.unb64(challenge.getString("salt"))
-                    val pk = Crypto.deriveKey(code.filter { it.isDigit() }, salt)
-                    link.sendSealed(pk, JSONObject().put("t", "pair_req").put("id", Prefs.deviceId).put("name", Prefs.deviceName))
-                    val raw = link.receiveRaw()
-                    // A wrong code makes the host answer with a plain JSON error instead of a sealed frame.
-                    val plain = runCatching { JSONObject(String(raw, Charsets.UTF_8)) }.getOrNull()
-                    if (plain != null && plain.optString("t") == "error") {
-                        return@withContext Result.failure(PairingException(friendly(plain.optString("m"))))
-                    }
-                    val ok = JSONObject(String(Crypto.open(pk, raw), Charsets.UTF_8))
-                    val peer = Peer(
-                        ok.getString("hostId"),
-                        ok.optString("hostName", "Host"),
-                        Crypto.unb64(ok.getString("key")),
-                        ip.trim(),
-                    )
-                    Prefs.savePeer(peer)
-                    Result.success(peer)
+        /** First-time pairing over Wi-Fi with the 8-digit code shown on the SIM phone. */
+        suspend fun pairWith(ip: String, port: Int, code: String): Result<Peer> =
+            pairOver(code, ip.trim(), null) {
+                val socket = Socket()
+                try {
+                    socket.connect(InetSocketAddress(ip.trim(), port), 4000)
+                    socket.soTimeout = 15_000
+                    SecureLink(socket)
+                } catch (e: Exception) {
+                    try { socket.close() } catch (_: Exception) {}
+                    throw e
                 }
-            } catch (e: PairingException) {
-                Result.failure(e)
-            } catch (_: Exception) {
-                Result.failure(
-                    PairingException("Couldn't reach the SIM phone. Check that both devices are on the same Wi-Fi and the code is current.")
-                )
-            } finally {
-                try { socket.close() } catch (_: Exception) {}
             }
-        }
+
+        /** First-time pairing over Bluetooth (the two phones must already be paired in Android's Bluetooth settings). */
+        suspend fun pairWithBluetooth(ctx: Context, address: String, code: String): Result<Peer> =
+            pairOver(code, null, address) { BtLink.connect(ctx, address) }
+
+        private suspend fun pairOver(code: String, ip: String?, bt: String?, open: () -> SecureLink): Result<Peer> =
+            withContext(Dispatchers.IO) {
+                try {
+                    open().use { link ->
+                        link.sendJson(JSONObject().put("mode", "pair").put("id", Prefs.deviceId).put("name", Prefs.deviceName))
+                        val challenge = link.receiveJson()
+                        if (challenge.optString("t") == "error") {
+                            return@withContext Result.failure(PairingException(friendly(challenge.optString("m"))))
+                        }
+                        val salt = Crypto.unb64(challenge.getString("salt"))
+                        val pk = Crypto.deriveKey(code.filter { it.isDigit() }, salt)
+                        link.sendSealed(pk, JSONObject().put("t", "pair_req").put("id", Prefs.deviceId).put("name", Prefs.deviceName))
+                        val raw = link.receiveRaw()
+                        // A wrong code makes the host answer with a plain JSON error instead of a sealed frame.
+                        val plain = runCatching { JSONObject(String(raw, Charsets.UTF_8)) }.getOrNull()
+                        if (plain != null && plain.optString("t") == "error") {
+                            return@withContext Result.failure(PairingException(friendly(plain.optString("m"))))
+                        }
+                        val ok = JSONObject(String(Crypto.open(pk, raw), Charsets.UTF_8))
+                        val peer = Peer(
+                            ok.getString("hostId"),
+                            ok.optString("hostName", "Host"),
+                            Crypto.unb64(ok.getString("key")),
+                            ip,
+                            bt,
+                        )
+                        Prefs.savePeer(peer)
+                        Result.success(peer)
+                    }
+                } catch (e: PairingException) {
+                    Result.failure(e)
+                } catch (_: Exception) {
+                    Result.failure(
+                        PairingException(
+                            if (bt != null) "Couldn't reach the SIM phone over Bluetooth. Check that Bluetooth is on and the code is current."
+                            else "Couldn't reach the SIM phone. Check that both devices are on the same Wi-Fi and the code is current."
+                        )
+                    )
+                }
+            }
 
         private fun friendly(code: String) = when (code) {
             "bad_code" -> "That code isn't right. Check the code on the SIM phone."
@@ -152,6 +169,7 @@ class RemoteClient(private val ctx: Context, private val scope: CoroutineScope) 
             } catch (_: Exception) {
             }
             link = null
+            LinkState.transport.value = ""
             pingJob?.cancel()
             LinkState.call.value = CallInfo()
             Notifs.cancelCall(ctx)
@@ -161,16 +179,41 @@ class RemoteClient(private val ctx: Context, private val scope: CoroutineScope) 
         }
     }
 
-    private fun session(peer: Peer) {
+    private class Conn(val link: SecureLink, val socket: Socket?, val ip: String?, val transport: String)
+
+    /** Wi-Fi first; if the SIM phone can't be reached that way, fall back to Bluetooth. */
+    private fun connect(peer: Peer): Conn? {
         val found = LinkState.discovered.value[peer.id]
-        val ip = found?.ip ?: peer.ip ?: return
-        val port = found?.port ?: HostServer.PORT
+        val ip = found?.ip ?: peer.ip
+        if (ip != null) {
+            val s = Socket()
+            try {
+                s.connect(InetSocketAddress(ip, found?.port ?: HostServer.PORT), 4000)
+                s.soTimeout = 10_000
+                s.tcpNoDelay = true
+                return Conn(SecureLink(s), s, ip, "Wi-Fi")
+            } catch (_: Exception) {
+                try { s.close() } catch (_: Exception) {}
+            }
+        }
+        val addr = peer.bt
+        if (addr != null && BtLink.hasPermission(ctx)) {
+            try {
+                return Conn(BtLink.connect(ctx, addr), null, null, "Bluetooth")
+            } catch (_: Exception) {
+            }
+        }
+        return null
+    }
+
+    @Volatile private var lastRx = 0L
+
+    private fun session(peer: Peer) {
         LinkState.remoteStatus.value = RemoteStatus.CONNECTING
-        val socket = Socket()
-        socket.connect(InetSocketAddress(ip, port), 4000)
-        socket.soTimeout = 10_000
-        socket.tcpNoDelay = true
-        val l = SecureLink(socket)
+        val c = connect(peer) ?: return
+        val l = c.link
+        val socket = c.socket
+        val ip = c.ip
         try {
             l.sendJson(JSONObject().put("mode", "auth").put("id", Prefs.deviceId).put("name", Prefs.deviceName))
             val challenge = l.receiveJson()
@@ -186,8 +229,9 @@ class RemoteClient(private val ctx: Context, private val scope: CoroutineScope) 
             l.key = peer.key
             l.resetSeq()
             link = l
-            socket.soTimeout = 45_000
+            socket?.soTimeout = 45_000
             connectedOnce = true
+            lastRx = System.currentTimeMillis()
 
             LinkState.hostName.value = ready.optString("hostName", peer.name)
             val sims = ready.optJSONArray("sims")
@@ -195,19 +239,29 @@ class RemoteClient(private val ctx: Context, private val scope: CoroutineScope) 
                 val o = sims!!.getJSONObject(it)
                 SimInfo(o.getInt("i"), o.getString("l"))
             }
+            LinkState.transport.value = c.transport
             LinkState.remoteStatus.value = RemoteStatus.CONNECTED
-            if (ip != peer.ip) Prefs.updatePeerIp(peer.id, ip)
+            if (ip != null && ip != peer.ip) Prefs.updatePeerIp(peer.id, ip)
 
             pingJob = scope.launch(Dispatchers.IO) {
                 while (isActive) {
                     delay(15_000)
+                    // The host answers every ping; if nothing has arrived for a minute the link is dead (Bluetooth has no read timeout).
+                    if (System.currentTimeMillis() - lastRx > 60_000) {
+                        l.close()
+                        break
+                    }
                     send(JSONObject().put("t", "ping"))
                 }
             }
             send(JSONObject().put("t", "sync"))
             warned = mutableSetOf()
             requestSync()
-            while (true) handleEvent(l.receiveSecure())
+            while (true) {
+                val event = l.receiveSecure()
+                lastRx = System.currentTimeMillis()
+                handleEvent(event)
+            }
         } finally {
             l.close()
         }

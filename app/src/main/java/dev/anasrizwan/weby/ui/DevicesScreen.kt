@@ -1,5 +1,8 @@
 package dev.anasrizwan.weby.ui
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Link
@@ -44,6 +48,7 @@ import dev.anasrizwan.weby.core.MessageStore
 import dev.anasrizwan.weby.core.Prefs
 import dev.anasrizwan.weby.core.Role
 import dev.anasrizwan.weby.core.localIpv4
+import dev.anasrizwan.weby.net.BtLink
 import dev.anasrizwan.weby.net.Discovery
 import dev.anasrizwan.weby.net.HostServer
 import dev.anasrizwan.weby.net.Pairing
@@ -174,11 +179,18 @@ private fun RemoteDevices() {
     val peers by LinkState.peers.collectAsStateWithLifecycle()
     val found by LinkState.discovered.collectAsStateWithLifecycle()
     val hostName by LinkState.hostName.collectAsStateWithLifecycle()
+    val transport by LinkState.transport.collectAsStateWithLifecycle()
     var code by remember { mutableStateOf("") }
     var manualIp by remember { mutableStateOf("") }
     var selectedId by remember { mutableStateOf<String?>(null) }
+    var selectedBt by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var btAllowed by remember { mutableStateOf(BtLink.hasPermission(ctx)) }
+    val btLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        btAllowed = BtLink.hasPermission(ctx)
+    }
+    val bonded = remember(btAllowed) { BtLink.bonded(ctx) }
 
     DisposableEffect(Unit) {
         Discovery.start(ctx)
@@ -190,29 +202,53 @@ private fun RemoteDevices() {
         SectionCard("Your SIM phone", Icons.Rounded.Link) {
             Text(hostName ?: paired.name, style = MaterialTheme.typography.titleLarge)
             Text(
-                "Paired. Weby reconnects automatically whenever both devices are on the same network.",
+                if (transport.isNotEmpty()) "Connected over $transport." else "Paired. Weby reconnects automatically over Wi-Fi, or Bluetooth if you add it below.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             OutlinedButton(onClick = { Prefs.removePeer(paired.id) }) { Text("Unpair") }
+        }
+        SectionCard("Bluetooth backup", Icons.Rounded.Bluetooth) {
+            if (paired.bt != null) {
+                Text(
+                    "If Wi-Fi drops or you are on different networks, Weby reconnects over Bluetooth automatically.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                TextButton(onClick = { Prefs.setPeerBt(paired.id, null) }) { Text("Remove Bluetooth backup") }
+            } else {
+                Text(
+                    "Pair this device with your SIM phone in Android's Bluetooth settings, then choose it here. Weby will use Bluetooth whenever Wi-Fi can't reach the SIM phone.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (!btAllowed) {
+                    OutlinedButton(onClick = { btLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT) }) { Text("Allow Bluetooth") }
+                } else if (bonded.isEmpty()) {
+                    Text("No Bluetooth-paired devices found yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    bonded.forEach { (name, address) ->
+                        TextButton(onClick = { Prefs.setPeerBt(paired.id, address) }) { Text("Use $name") }
+                    }
+                }
+            }
         }
         return
     }
 
     SectionCard("Pair with your SIM phone", Icons.Rounded.Link) {
         Text(
-            "On the SIM phone open Weby → Devices → \"Show pairing code\", then enter it below.",
+            "On the SIM phone open Weby → Devices → \"Show pairing code\", then pick how to reach it and enter the code.",
             style = MaterialTheme.typography.bodyMedium,
         )
+        Text("Wi-Fi", style = MaterialTheme.typography.titleSmall)
         if (found.isEmpty()) {
             Text("Looking for SIM phones on this Wi-Fi…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         OutlinedButton(onClick = { Discovery.rescan(ctx) }) { Text("Search again") }
         found.values.forEach { h ->
             Row(
-                Modifier.fillMaxWidth().clickable { selectedId = h.id; manualIp = "" }.padding(vertical = 8.dp),
+                Modifier.fillMaxWidth().clickable { selectedId = h.id; selectedBt = null; manualIp = "" }.padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                androidx.compose.material3.RadioButton(selected = selectedId == h.id, onClick = { selectedId = h.id; manualIp = "" })
+                androidx.compose.material3.RadioButton(selected = selectedId == h.id, onClick = { selectedId = h.id; selectedBt = null; manualIp = "" })
                 Column {
                     Text(h.name, style = MaterialTheme.typography.bodyLarge)
                     Text(h.ip, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -220,11 +256,32 @@ private fun RemoteDevices() {
             }
         }
         OutlinedTextField(
-            value = manualIp, onValueChange = { manualIp = it.trim(); if (it.isNotBlank()) selectedId = null },
+            value = manualIp, onValueChange = { manualIp = it.trim(); if (it.isNotBlank()) { selectedId = null; selectedBt = null } },
             label = { Text("Or enter the SIM phone's address") }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
         )
+
+        Text("Bluetooth", style = MaterialTheme.typography.titleSmall)
+        Text(
+            "Works without a shared Wi-Fi network. First pair the two phones in Android's Bluetooth settings.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (!btAllowed) {
+            OutlinedButton(onClick = { btLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT) }) { Text("Allow Bluetooth") }
+        } else if (bonded.isEmpty()) {
+            Text("No Bluetooth-paired devices found yet.", style = MaterialTheme.typography.bodySmall)
+        }
+        bonded.forEach { (name, address) ->
+            Row(
+                Modifier.fillMaxWidth().clickable { selectedBt = address; selectedId = null; manualIp = "" }.padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                androidx.compose.material3.RadioButton(selected = selectedBt == address, onClick = { selectedBt = address; selectedId = null; manualIp = "" })
+                Text(name, style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+
         OutlinedTextField(
             value = code, onValueChange = { code = it.filter(Char::isDigit).take(8) },
             label = { Text("8-digit pairing code") }, singleLine = true,
@@ -233,15 +290,17 @@ private fun RemoteDevices() {
         )
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
         Button(
-            enabled = !busy && code.length == 8 && (selectedId != null || manualIp.isNotBlank()),
+            enabled = !busy && code.length == 8 && (selectedId != null || manualIp.isNotBlank() || selectedBt != null),
             onClick = {
                 busy = true
                 error = null
+                val bt = selectedBt
                 val host = found[selectedId]
                 val ip = host?.ip ?: manualIp
                 val port = host?.port ?: HostServer.PORT
                 scope.launch {
-                    RemoteClient.pairWith(ip, port, code)
+                    val result = if (bt != null) RemoteClient.pairWithBluetooth(ctx, bt, code) else RemoteClient.pairWith(ip, port, code)
+                    result
                         .onSuccess { LinkState.toast("Paired with ${it.name}"); code = "" }
                         .onFailure { error = it.message }
                     busy = false

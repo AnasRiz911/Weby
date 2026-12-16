@@ -8,7 +8,7 @@ enum class Role { NONE, HOST, REMOTE }
 enum class RemoteStatus { OFF, UNPAIRED, SEARCHING, CONNECTING, CONNECTED }
 
 /** A paired device. [key] is the long-term session key shared with that device (stored sealed by the Android Keystore). */
-class Peer(val id: String, val name: String, val key: ByteArray, val ip: String? = null)
+class Peer(val id: String, val name: String, val key: ByteArray, val ip: String? = null, val bt: String? = null)
 
 data class SimInfo(val index: Int, val label: String)
 

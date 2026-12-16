@@ -1,5 +1,8 @@
 package dev.anasrizwan.weby.net
 
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothServerSocket
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
@@ -14,6 +17,7 @@ import dev.anasrizwan.weby.phone.SmsSender
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -48,6 +52,7 @@ class HostServer(private val ctx: Context, private val scope: CoroutineScope) {
     }
 
     private var server: ServerSocket? = null
+    private var btServer: BluetoothServerSocket? = null
     private val sessions = ConcurrentHashMap<String, SecureLink>()
     private val handshakes = AtomicInteger(0)
     private val calls = CallController(ctx)
@@ -58,6 +63,7 @@ class HostServer(private val ctx: Context, private val scope: CoroutineScope) {
     fun start() {
         LinkState.hostRunning.value = true
         jobs += scope.launch(Dispatchers.IO) { acceptLoop() }
+        jobs += scope.launch(Dispatchers.IO) { btLoop() }
         jobs += scope.launch(Dispatchers.IO) { LinkBus.events.collect { broadcast(it) } }
         jobs += scope.launch {
             while (isActive) {
@@ -72,6 +78,7 @@ class HostServer(private val ctx: Context, private val scope: CoroutineScope) {
         jobs.forEach { it.cancel() }
         jobs.clear()
         try { server?.close() } catch (_: Exception) {}
+        try { btServer?.close() } catch (_: Exception) {}
         sessions.values.forEach { it.close() }
         sessions.clear()
         try { registration?.let { nsd?.unregisterService(it) } } catch (_: Exception) {}
@@ -95,7 +102,7 @@ class HostServer(private val ctx: Context, private val scope: CoroutineScope) {
                     c.close()
                     continue
                 }
-                scope.launch(Dispatchers.IO) { handle(c) }
+                scope.launch(Dispatchers.IO) { handle(SecureLink(c), c) }
             }
         } catch (e: Exception) {
             if (server?.isClosed != true) LinkState.toast("Couldn't start sharing: ${e.message}")
@@ -122,13 +129,48 @@ class HostServer(private val ctx: Context, private val scope: CoroutineScope) {
         mgr.registerService(info, NsdManager.PROTOCOL_DNS_SD, l)
     }
 
-    private fun handle(socket: Socket) {
+    /** Bluetooth listener: starts as soon as Bluetooth is on and the permission is granted, and keeps retrying. */
+    private suspend fun btLoop() {
+        while (currentCoroutineContext().isActive) {
+            val adapter = BtLink.adapter(ctx)
+            if (adapter != null && adapter.isEnabled && BtLink.hasPermission(ctx)) {
+                try { acceptBluetooth(adapter) } catch (_: Exception) {}
+            }
+            delay(5000)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun acceptBluetooth(adapter: BluetoothAdapter) {
+        val s = adapter.listenUsingInsecureRfcommWithServiceRecord("Weby", BtLink.SERVICE_UUID)
+        btServer = s
+        try {
+            while (true) {
+                val c = s.accept()
+                if (handshakes.get() >= MAX_PENDING_HANDSHAKES) {
+                    c.close()
+                    continue
+                }
+                val link = SecureLink(c)
+                scope.launch(Dispatchers.IO) { handle(link, null) }
+                // Bluetooth sockets have no read timeout, so drop links that never finish the handshake.
+                scope.launch {
+                    delay(10_000)
+                    if (!link.authenticated) link.close()
+                }
+            }
+        } finally {
+            try { s.close() } catch (_: Exception) {}
+            btServer = null
+        }
+    }
+
+    private fun handle(link: SecureLink, socket: Socket?) {
         handshakes.incrementAndGet()
         var counted = true
-        val link = SecureLink(socket)
         try {
-            socket.soTimeout = 10_000
-            socket.tcpNoDelay = true
+            socket?.soTimeout = 10_000
+            socket?.tcpNoDelay = true
             val hello = link.receiveJson()
             val peer: Peer? = when (hello.optString("mode")) {
                 "pair" -> { pair(link); null }
@@ -138,7 +180,7 @@ class HostServer(private val ctx: Context, private val scope: CoroutineScope) {
             if (peer == null) return
             handshakes.decrementAndGet()
             counted = false
-            socket.soTimeout = 45_000
+            socket?.soTimeout = 45_000
             runSession(peer, link)
         } catch (_: Exception) {
         } finally {
@@ -200,6 +242,7 @@ class HostServer(private val ctx: Context, private val scope: CoroutineScope) {
         )
         link.key = peer.key
         link.resetSeq()
+        link.authenticated = true
         return peer
     }
 

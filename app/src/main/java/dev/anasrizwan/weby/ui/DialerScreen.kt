@@ -140,10 +140,11 @@ private fun KeyButton(label: String, onClick: () -> Unit) {
 
 @Composable
 fun ConnectionBanner(status: RemoteStatus, hostName: String?) {
+    val transport by LinkState.transport.collectAsStateWithLifecycle()
     val (text, good) = when (status) {
-        RemoteStatus.CONNECTED -> "Connected to ${hostName ?: "your SIM phone"}" to true
+        RemoteStatus.CONNECTED -> "Connected to ${hostName ?: "your SIM phone"}" + (if (transport.isNotEmpty()) " · $transport" else "") to true
         RemoteStatus.CONNECTING -> "Connecting…" to false
-        RemoteStatus.SEARCHING -> "Looking for your SIM phone on this network…" to false
+        RemoteStatus.SEARCHING -> "Looking for your SIM phone (Wi-Fi or Bluetooth)…" to false
         RemoteStatus.UNPAIRED -> "Not paired. Open the Devices tab to pair." to false
         RemoteStatus.OFF -> "Starting…" to false
     }

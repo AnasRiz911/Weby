@@ -1,5 +1,6 @@
 package dev.anasrizwan.weby.net
 
+import android.bluetooth.BluetoothSocket
 import dev.anasrizwan.weby.core.Crypto
 import org.json.JSONObject
 import java.io.BufferedInputStream
@@ -8,6 +9,8 @@ import java.io.Closeable
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.net.Socket
 
 /**
@@ -17,15 +20,25 @@ import java.net.Socket
  * After authentication every frame is AES-256-GCM sealed with the session key and carries a strictly
  * increasing sequence number ("q"), so captured frames cannot be replayed into a live session.
  */
-class SecureLink(private val socket: Socket) : Closeable {
-    private val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
-    private val output = DataOutputStream(BufferedOutputStream(socket.getOutputStream()))
+class SecureLink private constructor(
+    inStream: InputStream,
+    outStream: OutputStream,
+    private val closer: Closeable,
+    /** IP address of the other side on Wi-Fi links; null on Bluetooth links. */
+    val remoteAddress: String?,
+) : Closeable {
+    constructor(socket: Socket) : this(socket.getInputStream(), socket.getOutputStream(), socket, socket.inetAddress?.hostAddress)
+    constructor(bt: BluetoothSocket) : this(bt.inputStream, bt.outputStream, bt, null)
+
+    private val input = DataInputStream(BufferedInputStream(inStream))
+    private val output = DataOutputStream(BufferedOutputStream(outStream))
+
+    /** True once the peer has proven it holds the pairing key. */
+    @Volatile var authenticated = false
 
     @Volatile var key: ByteArray? = null
     private var sendSeq = 0L
     private var recvSeq = 0L
-
-    val remoteAddress: String? get() = socket.inetAddress?.hostAddress
 
     fun resetSeq() {
         sendSeq = 0
@@ -70,7 +83,7 @@ class SecureLink(private val socket: Socket) : Closeable {
     }
 
     override fun close() {
-        try { socket.close() } catch (_: Exception) {}
+        try { closer.close() } catch (_: Exception) {}
     }
 
     companion object {

@@ -61,6 +61,7 @@ object Prefs {
                     name = o.getString("name"),
                     key = KeystoreBox.open(o.getString("key")),
                     ip = o.optString("ip").takeIf { it.isNotEmpty() },
+                    bt = o.optString("bt").takeIf { it.isNotEmpty() },
                 )
             } catch (_: Exception) {
                 // Unreadable entry (e.g. keystore reset): skip it, the user can simply pair again.
@@ -74,7 +75,7 @@ object Prefs {
         list.forEach {
             arr.put(
                 JSONObject().put("id", it.id).put("name", it.name)
-                    .put("key", KeystoreBox.seal(it.key)).put("ip", it.ip ?: "")
+                    .put("key", KeystoreBox.seal(it.key)).put("ip", it.ip ?: "").put("bt", it.bt ?: "")
             )
         }
         sp.edit().putString("peers", arr.toString()).apply()
@@ -86,7 +87,9 @@ object Prefs {
     @Synchronized fun removePeer(id: String) = writePeers(readPeers().filter { it.id != id })
     @Synchronized fun clearPeers() = writePeers(emptyList())
     @Synchronized fun updatePeerIp(id: String, ip: String) =
-        writePeers(readPeers().map { if (it.id == id) Peer(it.id, it.name, it.key, ip) else it })
+        writePeers(readPeers().map { if (it.id == id) Peer(it.id, it.name, it.key, ip, it.bt) else it })
+    @Synchronized fun setPeerBt(id: String, bt: String?) =
+        writePeers(readPeers().map { if (it.id == id) Peer(it.id, it.name, it.key, it.ip, bt) else it })
 
     fun newId(): String = UUID.randomUUID().toString()
 }

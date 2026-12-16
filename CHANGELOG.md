@@ -4,6 +4,15 @@ All notable changes to Weby are documented here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-16
+### Added
+- Bluetooth link between your devices as a backup to Wi-Fi. Weby tries Wi-Fi first and falls back to Bluetooth automatically, so it keeps working on different networks or when Wi-Fi drops. The banner shows which one is active.
+- Pair over Bluetooth, or add Bluetooth backup to an existing pairing from Devices.
+- Dead-link detection: a stalled connection is dropped and re-established within about a minute.
+
+### Notes
+- Bluetooth carries calls control, messages, OTPs and history, not call audio.
+
 ## [0.2.2] - 2026-12-16
 ### Changed
 - In-call screens now say where the call audio plays and how to use Bluetooth earbuds or a headset paired with the SIM phone.

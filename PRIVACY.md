@@ -17,7 +17,8 @@ Weby is built so that your calls and messages never pass through anyone's server
 | Phone (call, answer/end calls, phone state, call log) | Place, answer and end calls on the SIM phone when you ask from a paired device; show ringing and in-call status; show the caller's number | SIM phone |
 | SMS (receive, read, send) | Forward incoming texts and one-time codes to your paired devices; copy your recent message history (up to 1,000 messages) to them; send a text when you ask from a paired device | SIM phone |
 | Contacts (read) | Copy contact names and numbers to your paired devices so they can be searched and shown instead of bare numbers | SIM phone |
-| Local network and Wi-Fi state | Find and talk to your own devices (mDNS discovery plus an encrypted TCP connection) | All devices |
+| Bluetooth (nearby devices / connect) | Connect to your own paired phone over Bluetooth as a backup to Wi-Fi, using the same encrypted link; Weby only talks to the device you choose | All devices |
+| Local network and Wi-Fi state | Find and talk to your own devices (mDNS discovery plus an encrypted connection) | All devices |
 | Notifications | Show incoming calls, messages, codes and update notices | All devices |
 | Foreground service, boot completed | Keep the link running in the background | All devices |
 | Install packages | Install an update you approved | All devices |

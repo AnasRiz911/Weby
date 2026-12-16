@@ -23,6 +23,13 @@ permalink: /install/
 
 Done. Use the **Calls** and **Messages** tabs. The devices reconnect automatically.
 
+## Add Bluetooth as a backup link (optional)
+1. On both phones open Android **Settings → Bluetooth** and pair them with each other.
+2. In Weby on the other device go to **Devices → Bluetooth backup** and choose the SIM phone (or pick it in the Bluetooth list when first pairing).
+3. Weby uses Wi-Fi whenever it can and switches to Bluetooth automatically when it can't. The banner shows which one is active.
+
+Bluetooth carries the same encrypted link: calls control, messages, OTPs and history. It does not carry call audio.
+
 ## Hearing calls
 Android does not let an app carry a SIM call's audio to another device, so the voice always goes through the SIM phone. The practical way to talk hands-free:
 1. Pair Bluetooth earbuds, a headset or a car kit with the **SIM phone**, as you normally would.
