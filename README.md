@@ -40,7 +40,7 @@ Install Weby on every device. Mark the phone that holds your SIM as **"This phon
 Later versions are offered inside the app (**About → Updates**).
 
 ## Important limits (please read)
-- **Call audio stays on the SIM phone.** Android does not allow apps to capture or inject call audio, so Weby controls calls (dial, answer, end, caller ID) but the conversation is heard and spoken on the SIM phone, or on a Bluetooth headset or speaker paired with it. Weby cannot turn your tablet into the microphone and speaker of a SIM call.
+- **Call audio plays on the SIM phone or its Bluetooth headset.** Android does not allow apps to capture or inject call audio, and only the system (Android Automotive) can act as the hands-free side of a Bluetooth call, so Weby cannot turn your tablet into the microphone and speaker of a SIM call. Weby controls the call (dial, answer, end, caller ID) from any device; **pair Bluetooth earbuds or a headset with the SIM phone and the conversation plays in them**, wherever you dial from. See [Hearing calls](docs/install.md#hearing-calls).
 - **The SIM phone must be on, charged and on the network.** Remotes work only while they can reach it (same Wi-Fi, or a network that allows device-to-device traffic: some guest or office Wi-Fi blocks this).
 - **Newer Android may delay OTP texts to apps.** Android 16 and 17 withhold some one-time-code SMS from apps for up to three hours unless the app is the default SMS app or a verified companion. See [Compatibility](docs/compatibility.md).
 - **Emergency numbers cannot be dialled remotely**; use the SIM phone.

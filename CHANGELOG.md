@@ -4,6 +4,11 @@ All notable changes to Weby are documented here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-16
+### Changed
+- In-call screens now say where the call audio plays and how to use Bluetooth earbuds or a headset paired with the SIM phone.
+- Added a "Hearing calls" guide to the install docs.
+
 ## [0.2.1] - 2026-12-16
 ### Changed
 - Now uses the real Material 3 Expressive theme and motion scheme, plus the expressive loading indicator.

@@ -114,7 +114,7 @@ fun DialerScreen() {
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            "Calls are placed by your SIM phone. Emergency numbers must be dialled on that phone.",
+            "Calls are placed by your SIM phone. Pair Bluetooth earbuds or a headset with that phone and the call audio plays in them. Emergency numbers must be dialled on the SIM phone.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -183,7 +183,7 @@ private fun InCallCard(state: String, number: String?) {
                 ) { Icon(Icons.Rounded.CallEnd, if (state == "ringing") "Decline" else "Hang up") }
             }
             Text(
-                "The call's audio stays on the SIM phone.",
+                "Audio plays on the SIM phone: its Bluetooth headset if one is connected, otherwise its speaker or earpiece.",
                 style = MaterialTheme.typography.bodySmall,
             )
         }
