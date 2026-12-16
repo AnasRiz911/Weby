@@ -4,6 +4,10 @@ All notable changes to Weby are documented here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-16
+### Fixed
+- App crashed immediately on launch on some phones (`NoSuchMethodException: WorkDatabase_Impl`) because the release optimizer removed a class WorkManager needs. Added keep rules. Affected 0.2.x–0.4.1.
+
 ## [0.4.1] - 2026-12-16
 ### Fixed
 - Release build for the crash-reporting update (0.4.0 was never published because of a packaging error). It contains everything listed under 0.4.0.
