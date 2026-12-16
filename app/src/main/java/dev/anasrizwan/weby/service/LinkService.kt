@@ -39,6 +39,7 @@ class LinkService : Service() {
         const val ACTION_REPLY_DECLINE = "dev.anasrizwan.weby.REPLY_DECLINE"
         const val ACTION_CALLBACK = "dev.anasrizwan.weby.CALLBACK"
         const val ACTION_MIC = "dev.anasrizwan.weby.MIC"
+        const val ACTION_MARK_READ = "dev.anasrizwan.weby.MARK_READ"
 
         /** Asks the service to also count as a microphone service while a call's voice is carried (Android 14+ needs it). */
         fun micOn(ctx: Context) {
@@ -97,6 +98,7 @@ class LinkService : Service() {
                 intent.getStringExtra("nid")?.toIntOrNull()?.let { Notifs.cancelId(this, it) }
                 if (intent.action == ACTION_REPLY_DECLINE) Notifs.cancelCall(this)
             }
+            ACTION_MARK_READ -> intent.getStringExtra("nid")?.toIntOrNull()?.let { Notifs.cancelId(this, it) }
             ACTION_CALLBACK -> intent.getStringExtra("address")?.let { n ->
                 scope.launch(Dispatchers.IO) { RemoteApi.dial(n, null) }
                 Notifs.cancelId(this, n.hashCode())

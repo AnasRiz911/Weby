@@ -4,6 +4,10 @@ All notable changes to Weby are documented here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-16
+### Changed
+- Incoming messages on your other device now pop up like Google Messages: one conversation notification per contact with the recent messages stacked in it, an inline **Reply** box, **Mark as read** and **Call**. One-time codes keep their **Copy code** button and stay hidden on the lock screen.
+
 ## [0.6.1] - 2026-12-16
 ### Added
 - Full-screen call screen on your other device for incoming and outgoing calls (shown over the lock screen, like a phone's dialer): caller name or number, call timer, Answer / Decline / Hang up, mute and speaker, and a shortcut to message the caller.

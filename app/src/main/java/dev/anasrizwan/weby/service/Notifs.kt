@@ -162,36 +162,58 @@ object Notifs {
         NotificationManagerCompat.from(ctx).cancel(ID_CALL)
     }
 
+    /**
+     * A conversation notification in the style of Google Messages: one heads-up bubble per conversation with the
+     * recent messages stacked in it, Reply / Mark as read / Call, and "Copy code" for one-time codes.
+     */
     @SuppressLint("MissingPermission")
     fun incomingSms(ctx: Context, m: Msg) {
         if (!canNotify(ctx)) return
         val otp = m.otp
+        val convoId = m.address.hashCode()
+        val me = androidx.core.app.Person.Builder().setName("You").build()
+        val them = androidx.core.app.Person.Builder().setName(who(m.address)).setKey(m.address).build()
+        val style = NotificationCompat.MessagingStyle(me)
+        val recent = dev.anasrizwan.weby.core.MessageStore.messages.value
+            .filter { DataStore.key(it.address) == DataStore.key(m.address) }
+            .sortedBy { it.ts }.takeLast(6)
+        for (r in recent.ifEmpty { listOf(m) }) {
+            style.addMessage(NotificationCompat.MessagingStyle.Message(r.body, r.ts, if (r.incoming) them else me))
+        }
         val b = NotificationCompat.Builder(ctx, if (otp != null) CH_OTP else CH_MSG)
             .setSmallIcon(R.drawable.ic_stat_weby)
             .setContentTitle(if (otp != null) "Code from ${who(m.address)}" else who(m.address))
             .setContentText(if (otp != null) otp else m.body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(m.body))
+            .setStyle(style)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setVisibility(if (otp != null) NotificationCompat.VISIBILITY_PRIVATE else NotificationCompat.VISIBILITY_PUBLIC)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setAutoCancel(true)
+            .setOnlyAlertOnce(false)
+            .setShortcutId(m.address)
             .setContentIntent(openApp(ctx, thread = m.address))
-        val code = m.address.hashCode()
-        b.addAction(
-            NotificationCompat.Action.Builder(
-                0, "Reply",
-                serviceExtras(ctx, LinkService.ACTION_REPLY, code, true, "address" to m.address, "nid" to m.id.hashCode().toString()),
-            ).addRemoteInput(RemoteInput.Builder(KEY_REPLY).setLabel("Reply").build()).build()
-        )
-        b.addAction(0, "Call", serviceExtras(ctx, LinkService.ACTION_CALLBACK, code + 1, false, "address" to m.address))
+        val reply = NotificationCompat.Action.Builder(
+            0, "Reply",
+            serviceExtras(ctx, LinkService.ACTION_REPLY, convoId, true, "address" to m.address, "nid" to convoId.toString()),
+        ).addRemoteInput(RemoteInput.Builder(KEY_REPLY).setLabel("Reply").build())
+            .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY).setShowsUserInterface(false).build()
         if (otp != null) {
+            b.addAction(0, "Copy code", serviceAction(ctx, LinkService.ACTION_COPY, convoId + 3, "code" to otp))
             b.setPublicVersion(
                 NotificationCompat.Builder(ctx, CH_OTP).setSmallIcon(R.drawable.ic_stat_weby)
                     .setContentTitle("One-time code").setContentText("Unlock to view").build()
             )
-            b.addAction(0, "Copy code", serviceAction(ctx, LinkService.ACTION_COPY, m.id.hashCode(), "code" to otp))
         }
-        NotificationManagerCompat.from(ctx).notify(m.id.hashCode(), b.build())
+        b.addAction(reply)
+        b.addAction(
+            NotificationCompat.Action.Builder(
+                0, "Mark as read",
+                serviceExtras(ctx, LinkService.ACTION_MARK_READ, convoId + 2, false, "nid" to convoId.toString()),
+            ).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ).setShowsUserInterface(false).build()
+        )
+        b.addAction(0, "Call", serviceExtras(ctx, LinkService.ACTION_CALLBACK, convoId + 1, false, "address" to m.address))
+        NotificationManagerCompat.from(ctx).notify(convoId, b.build())
     }
 
     @SuppressLint("MissingPermission")
