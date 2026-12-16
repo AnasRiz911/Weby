@@ -4,6 +4,10 @@ All notable changes to Weby are documented here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-16
+### Fixed
+- Crash when tapping Answer, Decline, Reply or Call on a notification while Weby was in the background (Android refused to start the link service). The buttons now start it the way Android allows, and a refusal no longer crashes the app.
+
 ## [0.5.0] - 2026-12-16
 ### Added
 - Call and message prompts on your other devices: when a call arrives on the SIM phone, a notification offers Answer, Decline, or Reply by text (declines and sends a text). Messages offer inline Reply and Call, and tapping one opens that conversation. During a call a Hang up notification stays visible.

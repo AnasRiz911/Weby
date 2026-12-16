@@ -63,10 +63,15 @@ class LinkService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // A foreground service must call startForeground promptly after being started.
-        ServiceCompat.startForeground(
-            this, Notifs.ID_SERVICE, Notifs.service(this, statusText()),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
-        )
+        try {
+            ServiceCompat.startForeground(
+                this, Notifs.ID_SERVICE, Notifs.service(this, statusText()),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
+            )
+        } catch (_: Exception) {
+            // Android refused a foreground start from the background (e.g. a notification button tapped while the
+            // service was not running). The requested action below still runs; the link resumes when the app opens.
+        }
 
         when (intent?.action) {
             ACTION_ANSWER -> scope.launch(Dispatchers.IO) { RemoteApi.answer() }

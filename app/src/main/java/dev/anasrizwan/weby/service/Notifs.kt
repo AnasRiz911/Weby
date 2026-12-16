@@ -71,7 +71,7 @@ object Notifs {
         extras.forEach { i.putExtra(it.first, it.second) }
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or
             (if (mutable && Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE)
-        return PendingIntent.getService(ctx, code, i, flags)
+        return PendingIntent.getForegroundService(ctx, code, i, flags)
     }
 
     private fun who(number: String?): String =
@@ -80,7 +80,7 @@ object Notifs {
     private fun serviceAction(ctx: Context, action: String, code: Int, extra: Pair<String, String>? = null): PendingIntent {
         val i = Intent(ctx, LinkService::class.java).setAction(action)
         if (extra != null) i.putExtra(extra.first, extra.second)
-        return PendingIntent.getService(ctx, code, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return PendingIntent.getForegroundService(ctx, code, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
     fun service(ctx: Context, text: String): Notification =
