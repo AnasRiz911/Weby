@@ -35,6 +35,9 @@ class LinkService : Service() {
         const val ACTION_ANSWER = "dev.anasrizwan.weby.ANSWER"
         const val ACTION_REJECT = "dev.anasrizwan.weby.REJECT"
         const val ACTION_COPY = "dev.anasrizwan.weby.COPY"
+        const val ACTION_REPLY = "dev.anasrizwan.weby.REPLY"
+        const val ACTION_REPLY_DECLINE = "dev.anasrizwan.weby.REPLY_DECLINE"
+        const val ACTION_CALLBACK = "dev.anasrizwan.weby.CALLBACK"
 
         fun start(ctx: Context) {
             try {
@@ -68,6 +71,23 @@ class LinkService : Service() {
         when (intent?.action) {
             ACTION_ANSWER -> scope.launch(Dispatchers.IO) { RemoteApi.answer() }
             ACTION_REJECT -> scope.launch(Dispatchers.IO) { RemoteApi.hangup() }
+            ACTION_REPLY, ACTION_REPLY_DECLINE -> {
+                val to = intent.getStringExtra("address")
+                val text = androidx.core.app.RemoteInput.getResultsFromIntent(intent)
+                    ?.getCharSequence(Notifs.KEY_REPLY)?.toString()?.trim()
+                if (to != null && !text.isNullOrEmpty()) {
+                    scope.launch(Dispatchers.IO) {
+                        if (intent.action == ACTION_REPLY_DECLINE) RemoteApi.hangup()
+                        RemoteApi.sendSms(to, text)
+                    }
+                }
+                intent.getStringExtra("nid")?.toIntOrNull()?.let { Notifs.cancelId(this, it) }
+                if (intent.action == ACTION_REPLY_DECLINE) Notifs.cancelCall(this)
+            }
+            ACTION_CALLBACK -> intent.getStringExtra("address")?.let { n ->
+                scope.launch(Dispatchers.IO) { RemoteApi.dial(n, null) }
+                Notifs.cancelId(this, n.hashCode())
+            }
             ACTION_COPY -> intent.getStringExtra("code")?.let { Clip.copy(this, it, sensitive = true) }
         }
 

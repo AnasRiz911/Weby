@@ -12,6 +12,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.RemoteInput
+import dev.anasrizwan.weby.core.DataStore
 import dev.anasrizwan.weby.MainActivity
 import dev.anasrizwan.weby.R
 import dev.anasrizwan.weby.core.Msg
@@ -29,6 +31,8 @@ object Notifs {
     const val ID_CALL = 2
     const val ID_UPDATE = 3
     const val ID_CRASH = 4
+    const val ID_ONGOING = 5
+    const val KEY_REPLY = "reply_text"
 
     fun createChannels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -50,13 +54,28 @@ object Notifs {
         Build.VERSION.SDK_INT < 33 ||
             ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    private fun openApp(ctx: Context, flag: String? = null): PendingIntent {
+    private fun openApp(ctx: Context, flag: String? = null, thread: String? = null): PendingIntent {
         val i = Intent(ctx, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             if (flag != null) putExtra(flag, true)
+            if (thread != null) putExtra(MainActivity.EXTRA_THREAD, thread)
         }
-        return PendingIntent.getActivity(ctx, flag.hashCode(), i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return PendingIntent.getActivity(
+            ctx, (flag ?: "") .hashCode() + (thread ?: "").hashCode(), i,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
     }
+
+    private fun serviceExtras(ctx: Context, action: String, code: Int, mutable: Boolean, vararg extras: Pair<String, String>): PendingIntent {
+        val i = Intent(ctx, LinkService::class.java).setAction(action)
+        extras.forEach { i.putExtra(it.first, it.second) }
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+            (if (mutable && Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE)
+        return PendingIntent.getService(ctx, code, i, flags)
+    }
+
+    private fun who(number: String?): String =
+        number?.let { DataStore.nameFor(it) ?: it } ?: "Unknown number"
 
     private fun serviceAction(ctx: Context, action: String, code: Int, extra: Pair<String, String>? = null): PendingIntent {
         val i = Intent(ctx, LinkService::class.java).setAction(action)
@@ -83,18 +102,51 @@ object Notifs {
     @SuppressLint("MissingPermission")
     fun incomingCall(ctx: Context, number: String?, hostName: String?) {
         if (!canNotify(ctx)) return
-        val n = NotificationCompat.Builder(ctx, CH_CALL)
+        val b = NotificationCompat.Builder(ctx, CH_CALL)
             .setSmallIcon(R.drawable.ic_stat_weby)
             .setContentTitle("Incoming call")
-            .setContentText((number ?: "Unknown number") + (hostName?.let { " · on $it" } ?: ""))
+            .setContentText(who(number) + (hostName?.let { " · on $it" } ?: ""))
             .setCategory(NotificationCompat.CATEGORY_CALL)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
             .setOngoing(true)
+            .setOnlyAlertOnce(false)
             .setContentIntent(openApp(ctx))
             .addAction(0, "Answer", serviceAction(ctx, LinkService.ACTION_ANSWER, 10))
             .addAction(0, "Decline", serviceAction(ctx, LinkService.ACTION_REJECT, 11))
+        if (number != null) {
+            // Decline and answer with a text instead.
+            val reply = androidx.core.app.NotificationCompat.Action.Builder(
+                0, "Reply by text",
+                serviceExtras(ctx, LinkService.ACTION_REPLY_DECLINE, 12, true, "address" to number),
+            ).addRemoteInput(RemoteInput.Builder(KEY_REPLY).setLabel("Message").build()).build()
+            b.addAction(reply)
+        }
+        NotificationManagerCompat.from(ctx).notify(ID_CALL, b.build())
+    }
+
+    @SuppressLint("MissingPermission")
+    fun ongoingCall(ctx: Context, number: String?, dialing: Boolean) {
+        if (!canNotify(ctx)) return
+        val n = NotificationCompat.Builder(ctx, CH_LINK)
+            .setSmallIcon(R.drawable.ic_stat_weby)
+            .setContentTitle(if (dialing) "Calling…" else "On a call")
+            .setContentText(who(number) + " · audio is on the SIM phone")
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setOngoing(true)
+            .setSilent(true)
+            .setUsesChronometer(!dialing)
+            .setContentIntent(openApp(ctx))
+            .addAction(0, "Hang up", serviceAction(ctx, LinkService.ACTION_REJECT, 11))
             .build()
-        NotificationManagerCompat.from(ctx).notify(ID_CALL, n)
+        NotificationManagerCompat.from(ctx).notify(ID_ONGOING, n)
+    }
+
+    fun cancelOngoing(ctx: Context) {
+        NotificationManagerCompat.from(ctx).cancel(ID_ONGOING)
+    }
+
+    fun cancelId(ctx: Context, id: Int) {
+        NotificationManagerCompat.from(ctx).cancel(id)
     }
 
     fun cancelCall(ctx: Context) {
@@ -107,14 +159,22 @@ object Notifs {
         val otp = m.otp
         val b = NotificationCompat.Builder(ctx, if (otp != null) CH_OTP else CH_MSG)
             .setSmallIcon(R.drawable.ic_stat_weby)
-            .setContentTitle(if (otp != null) "Code from ${m.address}" else m.address)
+            .setContentTitle(if (otp != null) "Code from ${who(m.address)}" else who(m.address))
             .setContentText(if (otp != null) otp else m.body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(m.body))
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setVisibility(if (otp != null) NotificationCompat.VISIBILITY_PRIVATE else NotificationCompat.VISIBILITY_PUBLIC)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
-            .setContentIntent(openApp(ctx))
+            .setContentIntent(openApp(ctx, thread = m.address))
+        val code = m.address.hashCode()
+        b.addAction(
+            NotificationCompat.Action.Builder(
+                0, "Reply",
+                serviceExtras(ctx, LinkService.ACTION_REPLY, code, true, "address" to m.address, "nid" to m.id.hashCode().toString()),
+            ).addRemoteInput(RemoteInput.Builder(KEY_REPLY).setLabel("Reply").build()).build()
+        )
+        b.addAction(0, "Call", serviceExtras(ctx, LinkService.ACTION_CALLBACK, code + 1, false, "address" to m.address))
         if (otp != null) {
             b.setPublicVersion(
                 NotificationCompat.Builder(ctx, CH_OTP).setSmallIcon(R.drawable.ic_stat_weby)

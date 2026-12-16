@@ -4,6 +4,11 @@ All notable changes to Weby are documented here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-16
+### Added
+- Call and message prompts on your other devices: when a call arrives on the SIM phone, a notification offers Answer, Decline, or Reply by text (declines and sends a text). Messages offer inline Reply and Call, and tapping one opens that conversation. During a call a Hang up notification stays visible.
+- Contact names are shown in these notifications. The SIM phone is not touched or interrupted by any of it.
+
 ## [0.4.3] - 2026-12-16
 ### Fixed
 - Build fix so the startup-crash fix and crash reporting from 0.4.0–0.4.2 can ship. Contains everything in 0.4.2.

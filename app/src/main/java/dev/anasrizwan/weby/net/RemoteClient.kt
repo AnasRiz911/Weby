@@ -280,7 +280,11 @@ class RemoteClient(private val ctx: Context, private val scope: CoroutineScope) 
                         requestPage("calls")
                     }
                 }
-                if (state == "ringing") Notifs.incomingCall(ctx, number, LinkState.hostName.value) else Notifs.cancelCall(ctx)
+                when (state) {
+                    "ringing" -> { Notifs.cancelOngoing(ctx); Notifs.incomingCall(ctx, number, LinkState.hostName.value) }
+                    "active", "dialing" -> { Notifs.cancelCall(ctx); Notifs.ongoingCall(ctx, number, state == "dialing") }
+                    else -> { Notifs.cancelCall(ctx); Notifs.cancelOngoing(ctx) }
+                }
             }
             "sms_in" -> {
                 val m = Msg(
