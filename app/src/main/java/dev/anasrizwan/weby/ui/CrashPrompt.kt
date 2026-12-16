@@ -2,6 +2,7 @@ package dev.anasrizwan.weby.ui
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
