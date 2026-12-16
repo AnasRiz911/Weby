@@ -68,6 +68,8 @@ object AdbSetup {
         }
         if (!paired) return "Wrong or expired code. Open the pairing window again and type the new code." to true
         Prefs.adbPaired = true
+        // One-time: let Weby switch debugging on and off itself, so it can stay off outside calls.
+        try { grantSecureSettings(ctx) } catch (_: Throwable) {}
         return "Paired. Weby will start the audio helper on your next call." to false
     }
 
@@ -81,6 +83,18 @@ object AdbSetup {
         } catch (_: Throwable) {
             Thread({ val (m, a) = run(ctx, code); finishNotification(ctx, m, a) }, "adb-pair").start()
         }
+    }
+
+    fun hasSecureSettings(ctx: Context) =
+        ctx.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    /** Needs debugging on right now (once). Afterwards Weby can toggle it by itself. */
+    fun grantSecureSettings(ctx: Context): Boolean {
+        if (hasSecureSettings(ctx)) { Prefs.autoDebug = true; return true }
+        Adb.get(ctx).shell("pm grant ${ctx.packageName} android.permission.WRITE_SECURE_SETTINGS 2>&1")
+        val ok = hasSecureSettings(ctx)
+        if (ok) Prefs.autoDebug = true
+        return ok
     }
 
     /** Forgets the pairing on our side (the user can also remove it in Developer options). */

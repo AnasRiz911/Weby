@@ -3,6 +3,8 @@ package dev.anasrizwan.weby.audio
 import android.content.Context
 import android.util.Base64
 import dev.anasrizwan.weby.adb.Adb
+import dev.anasrizwan.weby.adb.AdbSetup
+import android.provider.Settings
 import dev.anasrizwan.weby.core.LinkState
 import dev.anasrizwan.weby.core.Prefs
 import kotlinx.coroutines.CoroutineScope
@@ -37,12 +39,56 @@ class HostAudio(
 
     private fun supported() = Adb.supported && Prefs.adbPaired
 
+    // ---- debugging only while a call needs it (so banking apps never see it) -------------------------------------
+    @Volatile private var enabledByUs = false
+    @Volatile private var devWasOn = true
+
+    private fun auto() = Prefs.autoDebug && AdbSetup.hasSecureSettings(ctx)
+
+    private fun debugOn() {
+        if (!auto()) return
+        val g = ctx.contentResolver
+        val dev = Settings.Global.getInt(g, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
+        val wifi = Settings.Global.getInt(g, "adb_wifi_enabled", 0) == 1
+        if (dev && wifi) return
+        devWasOn = dev
+        if (!dev) Settings.Global.putInt(g, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 1)
+        Settings.Global.putInt(g, "adb_wifi_enabled", 1)
+        enabledByUs = true
+    }
+
+    private fun debugOff() {
+        if (!enabledByUs) return
+        enabledByUs = false
+        runCatching { bridge.quit() }
+        Thread.sleep(300)
+        Adb.reset()
+        val g = ctx.contentResolver
+        runCatching { Settings.Global.putInt(g, "adb_wifi_enabled", 0) }
+        if (!devWasOn) runCatching { Settings.Global.putInt(g, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) }
+        LinkState.audioReady.value = false
+    }
+
+    /** Debugging on (if Weby manages it), then the helper; the debugging service needs a few seconds to come up. */
+    private fun ensureHelper(): Boolean {
+        debugOn()
+        repeat(if (enabledByUs) 10 else 2) {
+            try { if (bridge.ensureRunning()) return true } catch (_: Throwable) {}
+            Thread.sleep(1000)
+        }
+        return false
+    }
+
     /** Warms the helper up in the background so the first call has audio straight away. */
     fun prepare() {
         if (!supported()) { setStatus(if (!Adb.supported) "Needs Android 11 or newer" else ""); return }
+        if (auto() && callState == "idle") {
+            setStatus("Ready. Wireless debugging is switched on only while a call needs it.")
+            return
+        }
         scope.launch(Dispatchers.IO) {
             try {
-                val ok = bridge.ensureRunning()
+                val ok = ensureHelper()
                 LinkState.audioReady.value = ok
                 setStatus(if (ok) describeHello() else "The audio helper did not start. Turn Wi-Fi and Wireless debugging on.")
             } catch (t: Throwable) {
@@ -78,8 +124,8 @@ class HostAudio(
     fun onCallState(state: String) {
         callState = state
         when (state) {
-            "idle" -> stop("")
-            "ringing" -> prepare()
+            "idle" -> { stop(""); scope.launch(Dispatchers.IO) { Thread.sleep(500); debugOff() } }
+            "ringing", "dialing" -> prepare()
             else -> maybeStart()
         }
     }
@@ -93,7 +139,7 @@ class HostAudio(
         }
         scope.launch(Dispatchers.IO) {
             try {
-                if (!bridge.ensureRunning()) throw IllegalStateException("helper not running")
+                if (!ensureHelper()) throw IllegalStateException("helper not running")
                 active = true
                 bridge.startAudio(Prefs.audioMuteMic)
                 val info = bridge.awaitInfo(3000)
@@ -137,7 +183,7 @@ class HostAudio(
     fun selfTest(): String = try {
         if (!Adb.supported) "Needs Android 11 or newer."
         else if (!Prefs.adbPaired) "Pair Wireless debugging first."
-        else if (!bridge.ensureRunning()) "The helper did not start. Check that Wi-Fi and Wireless debugging are on."
+        else if (!ensureHelper()) "The helper did not start. Check that Wi-Fi is on" + (if (auto()) "." else " and Wireless debugging is on.")
         else {
             val h = bridge.hello
             val sdk = h?.optInt("sdk") ?: 0
@@ -150,5 +196,5 @@ class HostAudio(
         }
     } catch (t: Throwable) {
         "Test failed: ${(t.message ?: t.javaClass.simpleName).take(100)}"
-    }.also { setStatus(it) }
+    }.also { setStatus(it); if (callState == "idle") debugOff() }
 }

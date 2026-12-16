@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.anasrizwan.weby.adb.Adb
 import dev.anasrizwan.weby.adb.AdbSetup
+import androidx.compose.runtime.LaunchedEffect
 import dev.anasrizwan.weby.audio.HostAudio
 import dev.anasrizwan.weby.core.LinkState
 import dev.anasrizwan.weby.core.Prefs
@@ -42,6 +43,8 @@ fun CallAudioCard() {
     var paired by remember { mutableStateOf(Prefs.adbPaired) }
     var muteMic by remember { mutableStateOf(Prefs.audioMuteMic) }
     var busy by remember { mutableStateOf(false) }
+    var secure by remember { mutableStateOf(AdbSetup.hasSecureSettings(ctx)) }
+    var auto by remember { mutableStateOf(Prefs.autoDebug) }
 
     SectionCard("Call audio on your other devices", Icons.Rounded.GraphicEq) {
         if (!Adb.supported) {
@@ -82,6 +85,28 @@ fun CallAudioCard() {
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(if (busy) "Testing…" else "Test call audio") }
+                if (!secure) {
+                    Text("Banking apps? Let Weby switch debugging on only during calls and off afterwards. Needs Wireless debugging on once, right now.", style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(
+                        enabled = !busy,
+                        onClick = {
+                            busy = true
+                            scope.launch {
+                                val ok = withContext(Dispatchers.IO) { try { AdbSetup.grantSecureSettings(ctx) } catch (_: Throwable) { false } }
+                                secure = ok; auto = Prefs.autoDebug
+                                LinkState.audioSetup.value = if (ok) "Done. Debugging now switches on only during calls; you can turn it off in Developer options."
+                                else "Turn on Wi-Fi and Wireless debugging, then try again."
+                                busy = false
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Switch debugging on only during calls") }
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Switch(checked = auto, onCheckedChange = { auto = it; Prefs.autoDebug = it })
+                        Text("Switch Wireless debugging on only during calls (off otherwise, for banking apps).", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Switch(checked = muteMic, onCheckedChange = { muteMic = it; Prefs.audioMuteMic = it })
                     Text("Also mute this phone's microphone during bridged calls (try if the caller hears this room; a few phones then lose the other device's voice).", style = MaterialTheme.typography.bodySmall)

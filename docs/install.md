@@ -44,6 +44,7 @@ Then dial or answer a call from your other device: its speaker and microphone ca
 
 What to expect:
 - Android 13 and newer work best; 11-12 are limited; 10 is not supported. Some phones' firmware blocks it; Weby then says so and the voice stays on the SIM phone.
+- **Banking apps:** after pairing, tap *Switch debugging on only during calls* on the SIM phone (needs Wireless debugging on once). Weby then switches debugging on when a call rings or is placed and off when it ends, so a banking app normally sees it off. Keep banking apps closed during a call.
 - Wireless debugging switches off when Wi-Fi drops. Keep the SIM phone on Wi-Fi (turning on USB debugging helps it survive).
 - Weby never sends call audio anywhere except over its encrypted link to your own device. The pairing key stays in Weby's private storage; *Forget pairing* removes it.
 - If the caller hears the SIM phone's room, try *Also mute this phone's microphone*.

@@ -4,6 +4,10 @@ All notable changes to Weby are documented here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-16
+### Added
+- **Debugging only during calls.** After pairing, Weby can switch Wireless debugging (and Developer options, if it turned them on) on when a call rings or is placed and off when it ends, so banking apps that refuse to run with debugging enabled normally see it off. One-time step: *Call audio → Switch debugging on only during calls* on the SIM phone.
+
 ## [0.6.2] - 2026-12-16
 ### Changed
 - Incoming messages on your other device now pop up like Google Messages: one conversation notification per contact with the recent messages stacked in it, an inline **Reply** box, **Mark as read** and **Call**. One-time codes keep their **Copy code** button and stay hidden on the lock screen.

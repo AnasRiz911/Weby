@@ -124,6 +124,7 @@ class HelperBridge(private val ctx: Context) {
     }
 
     fun stopAudio() { send(AudioHelper.F.STOP) }
+    fun quit() { send(AudioHelper.F.QUIT) }
     fun sendUp(pcm: ByteArray) { send(AudioHelper.F.UP, pcm) }
 
     /** Waits for the helper to say what it opened (capture/inject method, or why it could not). */

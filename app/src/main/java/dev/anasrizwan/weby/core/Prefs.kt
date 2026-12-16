@@ -50,6 +50,11 @@ object Prefs {
         get() = sp.getBoolean("adb_paired", false)
         set(v) = sp.edit().putBoolean("adb_paired", v).apply()
 
+    /** Host only: Weby switches Wireless debugging on just for calls and off afterwards (banking apps). Needs WRITE_SECURE_SETTINGS. */
+    var autoDebug: Boolean
+        get() = sp.getBoolean("auto_debug", false)
+        set(v) = sp.edit().putBoolean("auto_debug", v).apply()
+
     /** Host only: also mute the SIM phone's own microphone during a bridged call (some phones then lose the injected voice). */
     var audioMuteMic: Boolean
         get() = sp.getBoolean("audio_mute_mic", false)
