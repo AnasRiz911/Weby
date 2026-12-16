@@ -3,7 +3,8 @@ package dev.anasrizwan.weby.ui
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -65,9 +66,10 @@ fun WebyTheme(content: @Composable () -> Unit) {
         dark -> DarkColors
         else -> LightColors
     }
-    // Expressive look: large soft shapes, bold type and springy motion (springs live in the screens).
-    MaterialTheme(
+    // Material 3 Expressive: springy, slightly overshooting motion plus large soft shapes and bold type.
+    MaterialExpressiveTheme(
         colorScheme = colors,
+        motionScheme = MotionScheme.expressive(),
         shapes = WebyShapes,
         typography = WebyTypography,
         content = content,

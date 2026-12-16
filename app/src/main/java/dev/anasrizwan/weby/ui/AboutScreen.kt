@@ -18,7 +18,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
@@ -71,7 +71,7 @@ fun AboutScreen() {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     when (s) {
                         is UpdateState.Checking -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+                            LoadingIndicator(Modifier.size(40.dp))
                             Text("Checking…")
                         }
                         is UpdateState.Available -> {

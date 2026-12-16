@@ -5,7 +5,7 @@ permalink: /compatibility/
 
 # Compatibility: Android 10 to 17
 
-Weby uses `minSdk 29` (Android 10) and `targetSdk 36`, and is designed to run on Android 10 through 17.
+Weby uses `minSdk 29` (Android 10) and `targetSdk 36` (compiled against API 37), and is designed to run on Android 10 through 17.
 
 | Area | What Weby does |
 |---|---|
