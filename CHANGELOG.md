@@ -4,6 +4,10 @@ All notable changes to Weby are documented here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-16
+### Fixed
+- Release build for the crash-reporting update (0.4.0 was never published because of a packaging error). It contains everything listed under 0.4.0.
+
 ## [0.4.0] - 2026-12-16
 ### Added
 - Crash reports: if Weby crashes it saves a sanitized report (no messages, contacts, numbers or error text) and, on the next launch, lets you email it to the developer or open a pre-filled GitHub issue. Nothing is sent unless you choose.
