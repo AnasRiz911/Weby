@@ -89,6 +89,7 @@ fun hostPermissions(): List<String> = buildList {
 
 fun remotePermissions(): List<String> = buildList {
     add(Manifest.permission.RECORD_AUDIO)
+    add(Manifest.permission.READ_PHONE_STATE)
     if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
     if (Build.VERSION.SDK_INT >= 31) add(Manifest.permission.BLUETOOTH_CONNECT)
 }

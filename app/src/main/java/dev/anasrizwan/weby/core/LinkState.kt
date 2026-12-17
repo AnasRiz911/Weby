@@ -22,6 +22,13 @@ object LinkState {
     val call = MutableStateFlow(CallInfo())
     val discovered = MutableStateFlow<Map<String, DiscoveredHost>>(emptyMap())
 
+    /** This device's own battery and connections, refreshed every 20 s. */
+    val selfStatus = MutableStateFlow<DeviceStatus?>(null)
+    /** Remote: the SIM phone's status. */
+    val hostDeviceStatus = MutableStateFlow<DeviceStatus?>(null)
+    /** Host: the status of each connected device, by device id. */
+    val remoteDeviceStatuses = MutableStateFlow<Map<String, DeviceStatus>>(emptyMap())
+
     /** Host: call-audio helper status line for the UI ("" = not set up). */
     val audioSetup = MutableStateFlow("")
     val audioReady = MutableStateFlow(false)

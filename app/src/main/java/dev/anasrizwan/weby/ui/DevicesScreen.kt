@@ -68,6 +68,7 @@ fun DevicesScreen() {
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         NameCard()
+        DeviceStatusPanel()
         if (role == Role.HOST) HostDevices() else RemoteDevices()
 
         SectionCard("This device's role", Icons.Rounded.Settings) {

@@ -4,6 +4,11 @@ All notable changes to Weby are documented here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-17
+### Added
+- **Battery and connections from both sides.** The Devices tab now shows, for this device and the one it is linked to (the SIM phone, or each connected device on the SIM phone): battery percentage and charging (with plug type), mobile network name, generation (2G-5G) and signal, roaming and data-off, Wi-Fi on/connected with signal, Bluetooth on and whether an audio device is connected, airplane mode and battery saver. Low battery is highlighted. Refreshed every 20 seconds; the keypad banner also shows the SIM phone's battery and network.
+- This status travels only over the encrypted link between your own paired devices.
+
 ## [0.7.1] - 2026-12-17
 ### Fixed
 - Call audio on Android 12 and newer was refused with "Cannot create AudioRecord": the helper now records with the shell's identity. Also tries the call's telephony input as another capture route, and retries for a few seconds while the call's audio devices appear.

@@ -73,6 +73,14 @@ class HostServer(private val ctx: Context, private val scope: CoroutineScope) {
                 broadcast(it)
             }
         }
+        jobs += scope.launch(Dispatchers.IO) {
+            while (true) {
+                val st = dev.anasrizwan.weby.core.DeviceStatus.read(ctx)
+                LinkState.selfStatus.value = st
+                broadcast(JSONObject().put("t", "status").put("d", st.toJson()))
+                delay(20_000)
+            }
+        }
         audio.prepare()
         jobs += scope.launch {
             while (isActive) {
@@ -273,11 +281,12 @@ class HostServer(private val ctx: Context, private val scope: CoroutineScope) {
         try {
             link.sendSecure(LinkBus.callEvent())
             link.sendSecure(audio.capsEvent())
+            LinkState.selfStatus.value?.let { link.sendSecure(JSONObject().put("t", "status").put("d", it.toJson())) }
             audio.prepare()
             while (true) handleCommand(peer, link, link.receiveSecure())
         } catch (_: Exception) {
         } finally {
-            if (sessions[peer.id] === link) { sessions.remove(peer.id); audio.peerLeft(peer.id) }
+            if (sessions[peer.id] === link) { sessions.remove(peer.id); audio.peerLeft(peer.id); LinkState.remoteDeviceStatuses.value = LinkState.remoteDeviceStatuses.value - peer.id }
             publishRemotes()
         }
     }
@@ -287,6 +296,8 @@ class HostServer(private val ctx: Context, private val scope: CoroutineScope) {
         when (m.optString("t")) {
             "ping" -> link.sendSecure(JSONObject().put("t", "pong"))
             "sync" -> link.sendSecure(LinkBus.callEvent())
+            "status" -> LinkState.remoteDeviceStatuses.value =
+                LinkState.remoteDeviceStatuses.value + (peer.id to dev.anasrizwan.weby.core.DeviceStatus.fromJson(m.getJSONObject("d")))
             "au" -> audio.onUplink(peer.id, m.optString("d"))
             "audio_take" -> audio.take(peer.id)
             "dial" -> { audio.take(peer.id); ack(link, rid, calls.dial(m.optString("number"), if (m.has("sim")) m.getInt("sim") else null)) }

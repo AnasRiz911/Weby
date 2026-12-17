@@ -109,6 +109,7 @@ class RemoteClient(private val ctx: Context, private val scope: CoroutineScope) 
     val pending = ConcurrentHashMap<String, Msg>()
     private var job: Job? = null
     private var pingJob: Job? = null
+    private var statusJob: Job? = null
     @Volatile private var link: SecureLink? = null
     @Volatile private var connectedOnce = false
 
@@ -120,6 +121,7 @@ class RemoteClient(private val ctx: Context, private val scope: CoroutineScope) 
     fun stop() {
         job?.cancel()
         pingJob?.cancel()
+        statusJob?.cancel()
         link?.close()
         if (current === this) current = null
         LinkState.remoteStatus.value = RemoteStatus.OFF
@@ -171,6 +173,8 @@ class RemoteClient(private val ctx: Context, private val scope: CoroutineScope) 
             link = null
             LinkState.transport.value = ""
             pingJob?.cancel()
+            statusJob?.cancel()
+            LinkState.hostDeviceStatus.value = null
             LinkState.call.value = CallInfo()
             Notifs.cancelCall(ctx)
             dev.anasrizwan.weby.audio.RemoteAudio.stop(ctx)
@@ -244,6 +248,15 @@ class RemoteClient(private val ctx: Context, private val scope: CoroutineScope) 
             LinkState.remoteStatus.value = RemoteStatus.CONNECTED
             if (ip != null && ip != peer.ip) Prefs.updatePeerIp(peer.id, ip)
 
+            statusJob?.cancel()
+            statusJob = scope.launch(Dispatchers.IO) {
+                while (isActive) {
+                    val st = dev.anasrizwan.weby.core.DeviceStatus.read(ctx)
+                    LinkState.selfStatus.value = st
+                    try { l.sendSecure(JSONObject().put("t", "status").put("d", st.toJson())) } catch (_: Exception) { break }
+                    delay(20_000)
+                }
+            }
             pingJob = scope.launch(Dispatchers.IO) {
                 while (isActive) {
                     delay(15_000)
@@ -289,6 +302,7 @@ class RemoteClient(private val ctx: Context, private val scope: CoroutineScope) 
                     else -> { Notifs.cancelCall(ctx); Notifs.cancelOngoing(ctx) }
                 }
             }
+            "status" -> LinkState.hostDeviceStatus.value = dev.anasrizwan.weby.core.DeviceStatus.fromJson(o.getJSONObject("d"))
             "audio_caps" -> LinkState.audioCaps.value = o.optString("state")
             "au" -> dev.anasrizwan.weby.audio.RemoteAudio.play(o.optString("d"))
             "audio_on" -> dev.anasrizwan.weby.audio.RemoteAudio.start(
