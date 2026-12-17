@@ -167,7 +167,7 @@ object Notifs {
      * recent messages stacked in it, Reply / Mark as read / Call, and "Copy code" for one-time codes.
      */
     @SuppressLint("MissingPermission")
-    fun incomingSms(ctx: Context, m: Msg) {
+    fun incomingSms(ctx: Context, m: Msg, peer: String? = null, via: String? = null) {
         if (!canNotify(ctx)) return
         val otp = m.otp
         val convoId = m.address.hashCode()
@@ -192,10 +192,11 @@ object Notifs {
             .setAutoCancel(true)
             .setOnlyAlertOnce(false)
             .setShortcutId(m.address)
+            .setSubText(via)
             .setContentIntent(openApp(ctx, thread = m.address))
         val reply = NotificationCompat.Action.Builder(
             0, "Reply",
-            serviceExtras(ctx, LinkService.ACTION_REPLY, convoId, true, "address" to m.address, "nid" to convoId.toString()),
+            serviceExtras(ctx, LinkService.ACTION_REPLY, convoId, true, "address" to m.address, "nid" to convoId.toString(), "peer" to (peer ?: "")),
         ).addRemoteInput(RemoteInput.Builder(KEY_REPLY).setLabel("Reply").build())
             .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY).setShowsUserInterface(false).build()
         if (otp != null) {
@@ -212,7 +213,7 @@ object Notifs {
                 serviceExtras(ctx, LinkService.ACTION_MARK_READ, convoId + 2, false, "nid" to convoId.toString()),
             ).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ).setShowsUserInterface(false).build()
         )
-        b.addAction(0, "Call", serviceExtras(ctx, LinkService.ACTION_CALLBACK, convoId + 1, false, "address" to m.address))
+        b.addAction(0, "Call", serviceExtras(ctx, LinkService.ACTION_CALLBACK, convoId + 1, false, "address" to m.address, "peer" to (peer ?: "")))
         NotificationManagerCompat.from(ctx).notify(convoId, b.build())
     }
 

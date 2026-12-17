@@ -97,6 +97,10 @@ object Prefs {
         LinkState.peers.value = list
     }
 
+    var activePeer: String?
+        get() = sp.getString("active_peer", null)
+        set(v) = sp.edit().putString("active_peer", v).apply()
+
     @Synchronized fun peers(): List<Peer> = readPeers()
     @Synchronized fun savePeer(p: Peer) = writePeers(readPeers().filter { it.id != p.id } + p)
     @Synchronized fun removePeer(id: String) = writePeers(readPeers().filter { it.id != id })

@@ -5,6 +5,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.json.JSONObject
 
 /** Observable app state shared between the background service and the UI. */
+/** One paired SIM phone as the remote sees it. */
+data class PeerLive(val name: String, val status: RemoteStatus, val battery: Int = -1, val charging: Boolean = false)
+
 object LinkState {
     val role = MutableStateFlow(Role.NONE)
     val deviceName = MutableStateFlow("")
@@ -21,6 +24,11 @@ object LinkState {
     val sims = MutableStateFlow<List<SimInfo>>(emptyList())
     val call = MutableStateFlow(CallInfo())
     val discovered = MutableStateFlow<Map<String, DiscoveredHost>>(emptyMap())
+
+    /** Remote: which paired SIM phone calls, messages and contacts currently go through. */
+    val activePeerId = MutableStateFlow<String?>(null)
+    /** Remote: every paired SIM phone and whether it is reachable. */
+    val peerLive = MutableStateFlow<Map<String, PeerLive>>(emptyMap())
 
     /** This device's own battery and connections, refreshed every 20 s. */
     val selfStatus = MutableStateFlow<DeviceStatus?>(null)

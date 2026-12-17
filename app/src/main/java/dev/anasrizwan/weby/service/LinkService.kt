@@ -16,7 +16,8 @@ import dev.anasrizwan.weby.core.Role
 import dev.anasrizwan.weby.net.Discovery
 import dev.anasrizwan.weby.net.HostServer
 import dev.anasrizwan.weby.net.RemoteApi
-import dev.anasrizwan.weby.net.RemoteClient
+import dev.anasrizwan.weby.net.RemoteHub
+import dev.anasrizwan.weby.net.RemoteHub
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -62,7 +63,6 @@ class LinkService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var host: HostServer? = null
-    private var remote: RemoteClient? = null
     private var running = Role.NONE
     private var multicast: WifiManager.MulticastLock? = null
     private var statusJob: Job? = null
@@ -92,7 +92,7 @@ class LinkService : Service() {
                 if (to != null && !text.isNullOrEmpty()) {
                     scope.launch(Dispatchers.IO) {
                         if (intent.action == ACTION_REPLY_DECLINE) RemoteApi.hangup()
-                        RemoteApi.sendSms(to, text)
+                        RemoteApi.sendSms(to, text, intent.getStringExtra("peer"))
                     }
                 }
                 intent.getStringExtra("nid")?.toIntOrNull()?.let { Notifs.cancelId(this, it) }
@@ -100,7 +100,7 @@ class LinkService : Service() {
             }
             ACTION_MARK_READ -> intent.getStringExtra("nid")?.toIntOrNull()?.let { Notifs.cancelId(this, it) }
             ACTION_CALLBACK -> intent.getStringExtra("address")?.let { n ->
-                scope.launch(Dispatchers.IO) { RemoteApi.dial(n, null) }
+                scope.launch(Dispatchers.IO) { RemoteApi.dial(n, null, intent.getStringExtra("peer")) }
                 Notifs.cancelId(this, n.hashCode())
             }
             ACTION_COPY -> intent.getStringExtra("code")?.let { Clip.copy(this, it, sensitive = true) }
@@ -129,7 +129,7 @@ class LinkService : Service() {
             Role.HOST -> host = HostServer(applicationContext, scope).also { it.start() }
             Role.REMOTE -> {
                 Discovery.start(applicationContext)
-                remote = RemoteClient(applicationContext, scope).also { it.start() }
+                RemoteHub.start(applicationContext, scope)
             }
             Role.NONE -> {}
         }
@@ -145,8 +145,7 @@ class LinkService : Service() {
         statusJob = null
         host?.stop()
         host = null
-        remote?.stop()
-        remote = null
+        RemoteHub.stop()
         if (running == Role.REMOTE) Discovery.stop()
         running = Role.NONE
         try { multicast?.release() } catch (_: Exception) {}

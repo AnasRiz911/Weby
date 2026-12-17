@@ -36,9 +36,10 @@ class PairingException(message: String) : IOException(message)
  * Runs on every device that borrows a SIM. Keeps one encrypted connection to the paired host
  * (reconnecting with back-off), shows incoming calls/SMS/OTPs and sends commands back.
  */
-class RemoteClient(private val ctx: Context, private val scope: CoroutineScope) {
+class RemoteClient(private val ctx: Context, private val scope: CoroutineScope, val peerId: String) {
     companion object {
-        @Volatile var current: RemoteClient? = null
+        /** The client of the SIM phone calls and messages currently go through. */
+        val current: RemoteClient? get() = RemoteHub.active()
 
         /** First-time pairing over Wi-Fi with the 8-digit code shown on the SIM phone. */
         suspend fun pairWith(ip: String, port: Int, code: String): Result<Peer> =
@@ -113,8 +114,49 @@ class RemoteClient(private val ctx: Context, private val scope: CoroutineScope) 
     @Volatile private var link: SecureLink? = null
     @Volatile private var connectedOnce = false
 
+    // What this phone last reported. Only the active phone's values are shown; switching phones copies them over.
+    @Volatile private var cStatus = RemoteStatus.SEARCHING
+    @Volatile private var cTransport = ""
+    @Volatile private var cHostName: String? = null
+    @Volatile private var cSims: List<SimInfo> = emptyList()
+    @Volatile private var cCall = CallInfo()
+    @Volatile private var cStarted = 0L
+    @Volatile private var cHostDev: dev.anasrizwan.weby.core.DeviceStatus? = null
+    @Volatile private var cCaps = ""
+
+    val connected: Boolean get() = link != null
+
+    val isFront: Boolean get() = LinkState.activePeerId.value == peerId
+
+    private fun live() {
+        val name = cHostName ?: Prefs.peers().firstOrNull { it.id == peerId }?.name ?: "SIM phone"
+        LinkState.peerLive.value = LinkState.peerLive.value + (peerId to dev.anasrizwan.weby.core.PeerLive(
+            name, cStatus, cHostDev?.battery ?: -1, cHostDev?.charging ?: false,
+        ))
+    }
+    private fun setStatus(v: RemoteStatus) { cStatus = v; if (isFront) LinkState.remoteStatus.value = v; live() }
+    private fun setTransport(v: String) { cTransport = v; if (isFront) LinkState.transport.value = v }
+    private fun setHostName(v: String?) { cHostName = v; if (isFront) LinkState.hostName.value = v; live() }
+    private fun setSims(v: List<SimInfo>) { cSims = v; if (isFront) LinkState.sims.value = v }
+    private fun setCall(v: CallInfo) { cCall = v; if (isFront) LinkState.call.value = v }
+    private fun setStarted(v: Long) { cStarted = v; if (isFront) LinkState.callStartedAt.value = v }
+    private fun setHostDev(v: dev.anasrizwan.weby.core.DeviceStatus?) { cHostDev = v; if (isFront) LinkState.hostDeviceStatus.value = v; live() }
+    private fun setCaps(v: String) { cCaps = v; if (isFront) LinkState.audioCaps.value = v }
+
+    /** Shows this phone's last known state in the UI (it just became the active phone). */
+    fun publish() {
+        LinkState.remoteStatus.value = cStatus
+        LinkState.transport.value = cTransport
+        LinkState.hostName.value = cHostName
+        LinkState.sims.value = cSims
+        LinkState.call.value = cCall
+        LinkState.callStartedAt.value = cStarted
+        LinkState.hostDeviceStatus.value = cHostDev
+        LinkState.audioCaps.value = cCaps
+    }
+
     fun start() {
-        current = this
+        live()
         job = scope.launch(Dispatchers.IO) { loop() }
     }
 
@@ -123,10 +165,7 @@ class RemoteClient(private val ctx: Context, private val scope: CoroutineScope) 
         pingJob?.cancel()
         statusJob?.cancel()
         link?.close()
-        if (current === this) current = null
-        LinkState.remoteStatus.value = RemoteStatus.OFF
-        LinkState.call.value = CallInfo()
-        Notifs.cancelCall(ctx)
+        LinkState.peerLive.value = LinkState.peerLive.value - peerId
     }
 
     @Volatile private var warned = mutableSetOf<String>()
@@ -156,14 +195,9 @@ class RemoteClient(private val ctx: Context, private val scope: CoroutineScope) 
     private suspend fun loop() {
         var backoff = 1000L
         while (currentCoroutineContext().isActive) {
-            val peer = Prefs.peers().firstOrNull()
-            if (peer == null) {
-                LinkState.remoteStatus.value = RemoteStatus.UNPAIRED
-                delay(1500)
-                continue
-            }
+            val peer = Prefs.peers().firstOrNull { it.id == peerId } ?: return
             connectedOnce = false
-            LinkState.remoteStatus.value = RemoteStatus.SEARCHING
+            setStatus(RemoteStatus.SEARCHING)
             try {
                 session(peer)
             } catch (e: CancellationException) {
@@ -171,14 +205,16 @@ class RemoteClient(private val ctx: Context, private val scope: CoroutineScope) 
             } catch (_: Exception) {
             }
             link = null
-            LinkState.transport.value = ""
+            setTransport("")
             pingJob?.cancel()
             statusJob?.cancel()
-            LinkState.hostDeviceStatus.value = null
-            LinkState.call.value = CallInfo()
-            Notifs.cancelCall(ctx)
-            dev.anasrizwan.weby.audio.RemoteAudio.stop(ctx)
-            LinkState.remoteStatus.value = RemoteStatus.SEARCHING
+            setHostDev(null)
+            setCall(CallInfo())
+            if (isFront) {
+                Notifs.cancelCall(ctx)
+                dev.anasrizwan.weby.audio.RemoteAudio.stop(ctx)
+            }
+            setStatus(RemoteStatus.SEARCHING)
             backoff = if (connectedOnce) 1000L else minOf(backoff * 2, 15_000L)
             delay(backoff)
         }
@@ -214,7 +250,7 @@ class RemoteClient(private val ctx: Context, private val scope: CoroutineScope) 
     @Volatile private var lastRx = 0L
 
     private fun session(peer: Peer) {
-        LinkState.remoteStatus.value = RemoteStatus.CONNECTING
+        setStatus(RemoteStatus.CONNECTING)
         val c = connect(peer) ?: return
         val l = c.link
         val socket = c.socket
@@ -238,14 +274,14 @@ class RemoteClient(private val ctx: Context, private val scope: CoroutineScope) 
             connectedOnce = true
             lastRx = System.currentTimeMillis()
 
-            LinkState.hostName.value = ready.optString("hostName", peer.name)
+            setHostName(ready.optString("hostName", peer.name))
             val sims = ready.optJSONArray("sims")
-            LinkState.sims.value = (0 until (sims?.length() ?: 0)).map {
+            setSims((0 until (sims?.length() ?: 0)).map {
                 val o = sims!!.getJSONObject(it)
                 SimInfo(o.getInt("i"), o.getString("l"))
-            }
-            LinkState.transport.value = c.transport
-            LinkState.remoteStatus.value = RemoteStatus.CONNECTED
+            })
+            setTransport(c.transport)
+            setStatus(RemoteStatus.CONNECTED)
             if (ip != null && ip != peer.ip) Prefs.updatePeerIp(peer.id, ip)
 
             statusJob?.cancel()
@@ -270,7 +306,7 @@ class RemoteClient(private val ctx: Context, private val scope: CoroutineScope) 
             }
             send(JSONObject().put("t", "sync"))
             warned = mutableSetOf()
-            requestSync()
+            if (isFront) requestSync()
             while (true) {
                 val event = l.receiveSecure()
                 lastRx = System.currentTimeMillis()
@@ -286,29 +322,31 @@ class RemoteClient(private val ctx: Context, private val scope: CoroutineScope) 
             "call_state" -> {
                 val state = o.optString("state", "idle")
                 val number = if (o.isNull("number")) null else o.optString("number")
-                val was = LinkState.call.value.state
-                LinkState.call.value = CallInfo(state, number)
-                if (state == "active" && was != "active") LinkState.callStartedAt.value = System.currentTimeMillis()
-                if (state == "idle") LinkState.callStartedAt.value = 0L
-                if (state == "idle" && was != "idle") {
+                val was = cCall.state
+                // A call on another SIM phone brings that phone to the front, so the call screen and audio follow it.
+                if (state != "idle" && !isFront) { setCall(CallInfo(state, number)); RemoteHub.select(peerId) }
+                setCall(CallInfo(state, number))
+                if (state == "active" && was != "active") setStarted(System.currentTimeMillis())
+                if (state == "idle") setStarted(0L)
+                if (state == "idle" && was != "idle" && isFront) {
                     scope.launch(Dispatchers.IO) {
                         delay(1500)
                         requestPage("calls")
                     }
                 }
-                when (state) {
-                    "ringing" -> { Notifs.cancelOngoing(ctx); Notifs.incomingCall(ctx, number, LinkState.hostName.value) }
+                if (isFront) when (state) {
+                    "ringing" -> { Notifs.cancelOngoing(ctx); Notifs.incomingCall(ctx, number, cHostName) }
                     "active", "dialing" -> { Notifs.cancelCall(ctx); Notifs.ongoingCall(ctx, number, state == "dialing") }
                     else -> { Notifs.cancelCall(ctx); Notifs.cancelOngoing(ctx) }
                 }
             }
-            "status" -> LinkState.hostDeviceStatus.value = dev.anasrizwan.weby.core.DeviceStatus.fromJson(o.getJSONObject("d"))
-            "audio_caps" -> LinkState.audioCaps.value = o.optString("state")
-            "au" -> dev.anasrizwan.weby.audio.RemoteAudio.play(o.optString("d"))
-            "audio_on" -> dev.anasrizwan.weby.audio.RemoteAudio.start(
+            "status" -> setHostDev(dev.anasrizwan.weby.core.DeviceStatus.fromJson(o.getJSONObject("d")))
+            "audio_caps" -> setCaps(o.optString("state"))
+            "au" -> if (isFront) dev.anasrizwan.weby.audio.RemoteAudio.play(o.optString("d"))
+            "audio_on" -> if (isFront) dev.anasrizwan.weby.audio.RemoteAudio.start(
                 ctx, listen = o.optBoolean("listen", true), speak = o.optBoolean("speak", true),
             )
-            "audio_off" -> dev.anasrizwan.weby.audio.RemoteAudio.stop(ctx, o.optString("why"))
+            "audio_off" -> if (isFront) dev.anasrizwan.weby.audio.RemoteAudio.stop(ctx, o.optString("why"))
             "sms_in" -> {
                 val m = Msg(
                     id = o.getString("id"),
@@ -319,9 +357,10 @@ class RemoteClient(private val ctx: Context, private val scope: CoroutineScope) 
                     otp = o.optString("otp").takeIf { it.isNotEmpty() },
                 )
                 MessageStore.add(m)
-                if (!LinkState.appVisible) Notifs.incomingSms(ctx, m)
+                if (!LinkState.appVisible) Notifs.incomingSms(ctx, m, peerId, if (Prefs.peers().size > 1) cHostName else null)
             }
             "page" -> {
+                if (!isFront) return
                 val what = o.optString("what")
                 val off = o.optInt("offset")
                 val err = o.optString("err")
@@ -364,13 +403,15 @@ class RemoteClient(private val ctx: Context, private val scope: CoroutineScope) 
 
 /** Main-thread-safe wrappers for UI code. Each returns false if the host isn't connected. */
 object RemoteApi {
-    private fun client() = RemoteClient.current
+    private fun client(peer: String? = null) =
+        peer?.takeIf { it.isNotEmpty() }?.let { RemoteHub.client(it) } ?: RemoteHub.active()
 
     suspend fun refresh(): Boolean = withContext(Dispatchers.IO) {
         client()?.let { it.requestSync(); true } ?: false
     }
 
-    suspend fun dial(number: String, sim: Int?): Boolean = withContext(Dispatchers.IO) {
+    suspend fun dial(number: String, sim: Int?, peer: String? = null): Boolean = withContext(Dispatchers.IO) {
+        peer?.takeIf { it.isNotEmpty() }?.let { RemoteHub.select(it) }
         client()?.send(JSONObject().put("t", "dial").put("rid", Prefs.newId()).put("number", number).apply {
             if (sim != null) put("sim", sim)
         }) ?: false
@@ -388,8 +429,8 @@ object RemoteApi {
         client()?.send(JSONObject().put("t", "hangup").put("rid", Prefs.newId())) ?: false
     }
 
-    suspend fun sendSms(to: String, body: String): Boolean = withContext(Dispatchers.IO) {
-        val c = client() ?: return@withContext false
+    suspend fun sendSms(to: String, body: String, peer: String? = null): Boolean = withContext(Dispatchers.IO) {
+        val c = client(peer) ?: return@withContext false
         val rid = Prefs.newId()
         c.pending[rid] = Msg(rid, to, body, System.currentTimeMillis(), incoming = false)
         c.send(JSONObject().put("t", "sms_send").put("rid", rid).put("to", to).put("body", body))

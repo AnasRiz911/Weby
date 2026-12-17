@@ -4,6 +4,11 @@ All notable changes to Weby are documented here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-17
+### Added
+- **Several SIM phones.** Pair as many SIM phones as you like (Devices > Add another SIM phone). Weby stays connected to all of them at once.
+- **Choose which phone to call from.** A "Call from" picker on the keypad shows each phone with its connection and battery. Pick one and calls, contacts, history and replies use that phone. An incoming call or message on any phone switches to it automatically; messages show which phone they came from.
+
 ## [0.8.0] - 2026-12-17
 ### Added
 - **Battery and connections from both sides.** The Devices tab now shows, for this device and the one it is linked to (the SIM phone, or each connected device on the SIM phone): battery percentage and charging (with plug type), mobile network name, generation (2G-5G) and signal, roaming and data-off, Wi-Fi on/connected with signal, Bluetooth on and whether an audio device is connected, airplane mode and battery saver. Low battery is highlighted. Refreshed every 20 seconds; the keypad banner also shows the SIM phone's battery and network.

@@ -44,6 +44,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.anasrizwan.weby.core.LinkState
+import dev.anasrizwan.weby.core.RemoteStatus
 import dev.anasrizwan.weby.core.MessageStore
 import dev.anasrizwan.weby.core.Prefs
 import dev.anasrizwan.weby.core.Role
@@ -198,38 +199,49 @@ private fun RemoteDevices() {
         onDispose { Discovery.stop() }
     }
 
-    val paired = peers.firstOrNull()
-    if (paired != null) {
-        SectionCard("Your SIM phone", Icons.Rounded.Link) {
-            Text(hostName ?: paired.name, style = MaterialTheme.typography.titleLarge)
-            Text(
-                if (transport.isNotEmpty()) "Connected over $transport." else "Paired. Weby reconnects automatically over Wi-Fi, or Bluetooth if you add it below.",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            OutlinedButton(onClick = { Prefs.removePeer(paired.id) }) { Text("Unpair") }
-        }
-        SectionCard("Bluetooth backup", Icons.Rounded.Bluetooth) {
-            if (paired.bt != null) {
+    var adding by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(peers.size) { adding = false }
+    val live by LinkState.peerLive.collectAsStateWithLifecycle()
+    val active by LinkState.activePeerId.collectAsStateWithLifecycle()
+    if (peers.isNotEmpty() && !adding) {
+        peers.forEach { paired ->
+            val l = live[paired.id]
+            SectionCard(if (peers.size > 1) "SIM phone" else "Your SIM phone", Icons.Rounded.Link) {
+                Text(l?.name ?: paired.name, style = MaterialTheme.typography.titleLarge)
                 Text(
-                    "If Wi-Fi drops or you are on different networks, Weby reconnects over Bluetooth automatically.",
-                    style = MaterialTheme.typography.bodyMedium,
+                    when {
+                        l?.status == RemoteStatus.CONNECTED ->
+                            "Connected" + (if (paired.id == active && transport.isNotEmpty()) " over $transport" else "") +
+                                (if (paired.id == active) " · calls go through this phone" else ".")
+                        else -> "Paired, not connected right now. Weby reconnects automatically over Wi-Fi, or Bluetooth if you add it below."
+                    },
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                TextButton(onClick = { Prefs.setPeerBt(paired.id, null) }) { Text("Remove Bluetooth backup") }
-            } else {
-                Text(
-                    "Pair this device with your SIM phone in Android's Bluetooth settings, then choose it here. Weby will use Bluetooth whenever Wi-Fi can't reach the SIM phone.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                if (!btAllowed) {
-                    OutlinedButton(onClick = { btLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT) }) { Text("Allow Bluetooth") }
-                } else if (bonded.isEmpty()) {
-                    Text("No Bluetooth-paired devices found yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (peers.size > 1 && paired.id != active) {
+                        androidx.compose.material3.Button(onClick = { scope.launch(kotlinx.coroutines.Dispatchers.IO) { dev.anasrizwan.weby.net.RemoteHub.select(paired.id) } }) {
+                            Text("Call from this phone")
+                        }
+                    }
+                    OutlinedButton(onClick = { Prefs.removePeer(paired.id) }) { Text("Unpair") }
+                }
+                if (paired.bt != null) {
+                    Text("Bluetooth backup is on for this phone.", style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { Prefs.setPeerBt(paired.id, null) }) { Text("Remove Bluetooth backup") }
                 } else {
-                    bonded.forEach { (name, address) ->
-                        TextButton(onClick = { Prefs.setPeerBt(paired.id, address) }) { Text("Use $name") }
+                    if (!btAllowed) {
+                        OutlinedButton(onClick = { btLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT) }) { Text("Allow Bluetooth backup") }
+                    } else {
+                        bonded.forEach { (name, address) ->
+                            TextButton(onClick = { Prefs.setPeerBt(paired.id, address) }) { Text("Bluetooth backup: use $name") }
+                        }
                     }
                 }
             }
+        }
+        SectionCard("Another SIM phone", Icons.Rounded.Link) {
+            Text("Add a second phone with its own SIM. Then choose which one to call from on the keypad.", style = MaterialTheme.typography.bodyMedium)
+            OutlinedButton(onClick = { adding = true }) { Text("Add another SIM phone") }
         }
         return
     }
@@ -290,6 +302,7 @@ private fun RemoteDevices() {
             modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
         )
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+        if (peers.isNotEmpty()) TextButton(onClick = { adding = false }) { Text("Cancel") }
         Button(
             enabled = !busy && code.length == 8 && (selectedId != null || manualIp.isNotBlank() || selectedBt != null),
             onClick = {

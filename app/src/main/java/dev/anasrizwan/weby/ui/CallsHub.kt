@@ -55,6 +55,7 @@ fun CallsHub() {
     var page by rememberSaveable { mutableIntStateOf(0) }
     val labels = listOf("Keypad", "Recents", "Contacts")
     Column(Modifier.fillMaxSize()) {
+        PhonePicker()
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
             labels.forEachIndexed { i, label ->
                 SegmentedButton(
