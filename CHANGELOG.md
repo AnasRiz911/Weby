@@ -4,6 +4,10 @@ All notable changes to Weby are documented here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-17
+### Changed
+- Wireless debugging now stays on by default, which is the most reliable way to bridge call audio to a phone without a SIM. Switching it on only during calls is optional (Call audio card).
+
 ## [0.9.0] - 2026-12-17
 ### Added
 - **Several SIM phones.** Pair as many SIM phones as you like (Devices > Add another SIM phone). Weby stays connected to all of them at once.

@@ -86,7 +86,7 @@ fun CallAudioCard() {
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(if (busy) "Testing…" else "Test call audio") }
                 if (!secure) {
-                    Text("Banking apps? Let Weby switch debugging on only during calls and off afterwards. Needs Wireless debugging on once, right now.", style = MaterialTheme.typography.bodySmall)
+                    Text("Optional: if a banking app objects to debugging, let Weby switch it on only during calls and off afterwards. Needs Wireless debugging on once, right now.", style = MaterialTheme.typography.bodySmall)
                     OutlinedButton(
                         enabled = !busy,
                         onClick = {
@@ -94,7 +94,7 @@ fun CallAudioCard() {
                             scope.launch {
                                 val ok = withContext(Dispatchers.IO) { try { AdbSetup.grantSecureSettings(ctx) } catch (_: Throwable) { false } }
                                 secure = ok; auto = Prefs.autoDebug
-                                LinkState.audioSetup.value = if (ok) "Done. Debugging now switches on only during calls; you can turn it off in Developer options."
+                                LinkState.audioSetup.value = if (ok) "Done. Turn on the switch below if you want debugging on only during calls."
                                 else "Turn on Wi-Fi and Wireless debugging, then try again."
                                 busy = false
                             }
@@ -104,7 +104,7 @@ fun CallAudioCard() {
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Switch(checked = auto, onCheckedChange = { auto = it; Prefs.autoDebug = it })
-                        Text("Switch Wireless debugging on only during calls (off otherwise, for banking apps).", style = MaterialTheme.typography.bodySmall)
+                        Text("Switch Wireless debugging on only during calls (off otherwise). Leave this off to keep debugging on, the most reliable way to get call audio.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

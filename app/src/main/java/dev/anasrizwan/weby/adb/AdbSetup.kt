@@ -90,10 +90,9 @@ object AdbSetup {
 
     /** Needs debugging on right now (once). Afterwards Weby can toggle it by itself. */
     fun grantSecureSettings(ctx: Context): Boolean {
-        if (hasSecureSettings(ctx)) { Prefs.autoDebug = true; return true }
+        if (hasSecureSettings(ctx)) return true
         Adb.get(ctx).shell("pm grant ${ctx.packageName} android.permission.WRITE_SECURE_SETTINGS 2>&1")
         val ok = hasSecureSettings(ctx)
-        if (ok) Prefs.autoDebug = true
         return ok
     }
 
