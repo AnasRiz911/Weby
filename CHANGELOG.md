@@ -4,6 +4,12 @@ All notable changes to Weby are documented here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-17
+### Fixed
+- Call audio on Android 12 and newer was refused with "Cannot create AudioRecord": the helper now records with the shell's identity. Also tries the call's telephony input as another capture route, and retries for a few seconds while the call's audio devices appear.
+- Call screen: the caller's name and the audio status were dark on a dark background (unreadable). Fixed, and the mute/speaker buttons only show once audio is on this device.
+- When call audio is refused, the screen now explains it in plain words (with the technical detail below) and says the call itself still works.
+
 ## [0.7.0] - 2026-12-16
 ### Added
 - **Debugging only during calls.** After pairing, Weby can switch Wireless debugging (and Developer options, if it turned them on) on when a call rings or is placed and off when it ends, so banking apps that refuse to run with debugging enabled normally see it off. One-time step: *Call audio → Switch debugging on only during calls* on the SIM phone.

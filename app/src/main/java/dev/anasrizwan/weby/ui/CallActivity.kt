@@ -37,6 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -123,8 +124,12 @@ private fun CallScreen(onDone: () -> Unit, onOpenApp: () -> Unit) {
         else -> "Call ended"
     }
 
+    Surface(
+        modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
     Column(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).statusBarsPadding().navigationBarsPadding().padding(24.dp),
+        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(32.dp))
@@ -149,17 +154,17 @@ private fun CallScreen(onDone: () -> Unit, onOpenApp: () -> Unit) {
         Spacer(Modifier.weight(1f))
 
         if (call.state == "active" || call.state == "dialing") {
-            Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                FilledTonalIconButton(onClick = { LinkState.audioMuted.value = !muted }, modifier = Modifier.size(64.dp), enabled = live) {
+            if (live) Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                FilledTonalIconButton(onClick = { LinkState.audioMuted.value = !muted }, modifier = Modifier.size(64.dp)) {
                     Icon(if (muted) Icons.Rounded.MicOff else Icons.Rounded.Mic, if (muted) "Unmute" else "Mute")
                 }
-                FilledTonalIconButton(onClick = { RemoteAudio.setSpeaker(ctx, !speaker) }, modifier = Modifier.size(64.dp), enabled = live) {
+                FilledTonalIconButton(onClick = { RemoteAudio.setSpeaker(ctx, !speaker) }, modifier = Modifier.size(64.dp)) {
                     Icon(if (speaker) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeDown, if (speaker) "Speaker on" else "Earpiece")
                 }
             }
             if (!live && call.state == "active") {
                 Spacer(Modifier.height(12.dp))
-                FilledTonalButton(onClick = { scope.launch { RemoteApi.takeAudio() } }) { Text("Use this device for audio") }
+                FilledTonalButton(onClick = { scope.launch { RemoteApi.takeAudio() } }) { Text("Try audio on this device again") }
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -186,6 +191,7 @@ private fun CallScreen(onDone: () -> Unit, onOpenApp: () -> Unit) {
             }
         }
     }
+    }
 }
 
 /** Says plainly whether voice is flowing, in which direction, and if not, why not. */
@@ -203,8 +209,7 @@ private fun AudioPanel(state: String, live: Boolean, note: String, caps: String,
             Meter("Sending your voice", aout)
         } else {
             Text("Audio is NOT on this device", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error)
-            Text(
-                when {
+            val full = when {
                     note.isNotEmpty() -> note
                     caps == "" -> "The SIM phone did not report call-audio support. Update Weby on the SIM phone to the latest version."
                     caps == "unsupported_os" -> "The SIM phone runs Android 10 or older, which cannot share call audio. Use Bluetooth earbuds on the SIM phone."
@@ -212,8 +217,17 @@ private fun AudioPanel(state: String, live: Boolean, note: String, caps: String,
                     caps == "helper_down" -> "The SIM phone's audio helper is not running. Turn on Wi-Fi and Wireless debugging on that phone."
                     state == "ringing" -> "Answer to start the audio."
                     else -> "Audio starts when the call connects."
-                },
-                style = MaterialTheme.typography.bodyMedium,
+                }
+            Text(full.substringBefore("\n\nDetails:"), style = MaterialTheme.typography.bodyMedium)
+            if ("\n\nDetails:" in full) {
+                Text(
+                    full.substringAfter("\n\nDetails:").trim(), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (state == "active") Text(
+                "The call itself still works: the voice is on the SIM phone (or its Bluetooth headset). You can keep controlling the call here.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

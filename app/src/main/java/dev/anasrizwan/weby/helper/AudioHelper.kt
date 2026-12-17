@@ -150,8 +150,8 @@ object AudioHelper {
     private interface Inject { fun write(buf: ShortArray, n: Int); fun stop(); val name: String }
 
     private fun captureMethods(): List<String> = when {
-        Build.VERSION.SDK_INT >= 33 -> listOf("intercept", "voice_downlink", "voice_call")
-        Build.VERSION.SDK_INT >= 30 -> listOf("voice_downlink", "voice_call")
+        Build.VERSION.SDK_INT >= 33 -> listOf("intercept", "voice_downlink", "telephony_rx", "voice_call")
+        Build.VERSION.SDK_INT >= 30 -> listOf("voice_downlink", "voice_call", "telephony_rx")
         else -> emptyList()
     }
 
@@ -173,14 +173,20 @@ object AudioHelper {
 
     private fun startAudio() {
         stopAudio()
-        val errors = ArrayList<String>()
+        // The call's audio devices appear a moment after the call connects, so try for a few seconds.
+        var errors = ArrayList<String>()
         var cap: Capture? = null
-        for (m in captureMethods()) {
-            try { cap = openCapture(m); break } catch (t: Throwable) { errors += "capture $m: ${describe(t)}" }
-        }
         var inj: Inject? = null
-        for (m in injectMethods()) {
-            try { inj = openInject(m); break } catch (t: Throwable) { errors += "inject $m: ${describe(t)}" }
+        for (attempt in 0 until 8) {
+            errors = ArrayList()
+            if (cap == null) for (m in captureMethods()) {
+                try { cap = openCapture(m); break } catch (t: Throwable) { errors += "capture $m: ${describe(t)}" }
+            }
+            if (inj == null) for (m in injectMethods()) {
+                try { inj = openInject(m); break } catch (t: Throwable) { errors += "inject $m: ${describe(t)}" }
+            }
+            if (cap != null && inj != null) break
+            try { Thread.sleep(400) } catch (_: InterruptedException) { break }
         }
         if (cap == null && inj == null) {
             send(F.INFO, JSONObject().put("audio", false).put("errors", errors.joinToString("; ")))
@@ -269,8 +275,11 @@ object AudioHelper {
 
     private fun buildRecord(source: Int): AudioRecord {
         val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        return AudioRecord.Builder().setAudioSource(source).setAudioFormat(inFormat())
-            .setBufferSizeInBytes(maxOf(min, FRAME_SAMPLES * 2 * 4)).build()
+        val b = AudioRecord.Builder().setAudioSource(source).setAudioFormat(inFormat())
+            .setBufferSizeInBytes(maxOf(min, FRAME_SAMPLES * 2 * 4))
+        // Without the shell context Android 12+ cannot attribute the recording and refuses it ("Cannot create AudioRecord").
+        if (Build.VERSION.SDK_INT >= 31) b.setContext(ShellEnv.context)
+        return b.build()
     }
 
     private fun openCapture(method: String): Capture {
@@ -279,6 +288,11 @@ object AudioHelper {
                 .invoke(am, inFormat()) as AudioRecord
             "voice_downlink" -> buildRecord(MediaRecorder.AudioSource.VOICE_DOWNLINK)
             "voice_call" -> buildRecord(MediaRecorder.AudioSource.VOICE_CALL)
+            "telephony_rx" -> buildRecord(MediaRecorder.AudioSource.DEFAULT).also { r ->
+                val dev = am.getDevices(AudioManager.GET_DEVICES_INPUTS).firstOrNull { it.type == AudioDeviceInfo.TYPE_TELEPHONY }
+                    ?: run { r.release(); error("no telephony input device") }
+                r.preferredDevice = dev
+            }
             else -> error("unknown capture method $method")
         }
         if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); error("AudioRecord not initialized") }

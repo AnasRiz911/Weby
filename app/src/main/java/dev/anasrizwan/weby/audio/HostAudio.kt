@@ -145,8 +145,7 @@ class HostAudio(
                 val info = bridge.awaitInfo(3000)
                 if (info == null || !info.optBoolean("audio")) {
                     active = false
-                    val why = info?.optString("errors").orEmpty().ifEmpty { "this phone does not allow call-audio access" }
-                    sendTo(o, JSONObject().put("t", "audio_off").put("why", "No call audio: $why"))
+                    sendTo(o, JSONObject().put("t", "audio_off").put("why", friendly(info?.optString("errors").orEmpty())))
                     return@launch
                 }
                 val canInject = !info.isNull("inject")
@@ -161,6 +160,18 @@ class HostAudio(
                 sendTo(o, JSONObject().put("t", "audio_off").put("why", "No call audio: ${(t.message ?: "helper error").take(100)}"))
             }
         }
+    }
+
+    private fun friendly(errors: String): String {
+        val sdk = android.os.Build.VERSION.SDK_INT
+        val head = when {
+            "Cannot create AudioRecord" in errors || "not initialized" in errors ->
+                "The SIM phone's system refused to share the call's voice (Android $sdk). Some phones, often Xiaomi/Redmi on Android 11-12, block this."
+            "no telephony" in errors -> "The SIM phone has no route for your voice into the call (Android $sdk)."
+            errors.isEmpty() -> "This phone does not allow call-audio access."
+            else -> "The SIM phone could not open call audio (Android $sdk)."
+        }
+        return if (errors.isEmpty()) head else "$head\n\nDetails: $errors"
     }
 
     private fun stop(why: String) {
