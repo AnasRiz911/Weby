@@ -4,6 +4,10 @@ All notable changes to Weby are documented here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-17
+### Added
+- **Share audio report** (Call audio card): after a test or a failed call, shares the phone model, Android version and the exact reason call audio could not open, so unsupported firmware can be diagnosed.
+
 ## [0.9.1] - 2026-12-17
 ### Changed
 - Wireless debugging now stays on by default, which is the most reliable way to bridge call audio to a phone without a SIM. Switching it on only during calls is optional (Call audio card).

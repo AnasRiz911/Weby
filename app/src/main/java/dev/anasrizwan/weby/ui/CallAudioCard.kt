@@ -85,6 +85,14 @@ fun CallAudioCard() {
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(if (busy) "Testing…" else "Test call audio") }
+                OutlinedButton(
+                    onClick = {
+                        val r = HostAudio.current?.lastReport.orEmpty().ifEmpty { "No call-audio attempt yet. Run the test or make a call first." }
+                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, r)
+                        ctx.startActivity(Intent.createChooser(send, "Share audio report").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Share audio report") }
                 if (!secure) {
                     Text("Optional: if a banking app objects to debugging, let Weby switch it on only during calls and off afterwards. Needs Wireless debugging on once, right now.", style = MaterialTheme.typography.bodySmall)
                     OutlinedButton(

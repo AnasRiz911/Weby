@@ -163,6 +163,9 @@ class HostAudio(
     }
 
     private fun friendly(errors: String): String {
+        lastReport = "Weby ${dev.anasrizwan.weby.BuildConfig.VERSION_NAME} audio report\n" +
+            "Phone: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE} (SDK ${android.os.Build.VERSION.SDK_INT})\n" +
+            "Helper: ${bridge.hello}\nErrors: ${errors.ifEmpty { "(none reported)" }}"
         val sdk = android.os.Build.VERSION.SDK_INT
         val head = when {
             "Cannot create AudioRecord" in errors || "not initialized" in errors ->
@@ -190,6 +193,9 @@ class HostAudio(
         if (peerId == owner) { if (active) { active = false; scope.launch(Dispatchers.IO) { bridge.stopAudio() } }; owner = null }
     }
 
+    /** Details of the last failed call-audio attempt, for the Copy report button. */
+    @Volatile var lastReport: String = ""
+
     /** Settings test: starts the helper and reports what this phone allows, without a call. */
     fun selfTest(): String = try {
         if (!Adb.supported) "Needs Android 11 or newer."
@@ -207,5 +213,5 @@ class HostAudio(
         }
     } catch (t: Throwable) {
         "Test failed: ${(t.message ?: t.javaClass.simpleName).take(100)}"
-    }.also { setStatus(it); if (callState == "idle") debugOff() }
+    }.also { lastReport = "Weby audio self-test\nPhone: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE}\nResult: $it\nHelper: ${bridge.hello}"; setStatus(it); if (callState == "idle") debugOff() }
 }
